@@ -57,10 +57,18 @@ class IntegrationAppointment(BaseModel):
     reason: str | None = None
 
 
+class IntegrationProcedure(BaseModel):
+    name: str = Field(..., min_length=1, max_length=160)
+    cost_egp: int = Field(..., ge=0)
+
+
 class IntegrationVisit(BaseModel):
     service_name: str = Field(..., min_length=2, max_length=160)
     cost_egp: int = Field(..., ge=0)
     paid_egp: int = Field(..., ge=0)
+    case_cost_egp: int = Field(default=0, ge=0)
+    case_cost_note: str | None = Field(default=None, max_length=160)
+    procedures: list[IntegrationProcedure] = Field(default_factory=list)
     clinical_notes: str | None = None
     chief_complaint: str | None = None
     diagnosis: str | None = None
@@ -355,6 +363,276 @@ def _revenue_category(session: Session, organization_id: UUID) -> FinancialCateg
     return cat
 
 
+def _egp_minor(minor: int | None) -> int:
+    return int(round((minor or 0) / 100))
+
+
+def _normalize_visit_money(payload: DoctorVisitSyncRequest) -> tuple[int, int, int, str | None, list[dict[str, Any]]]:
+    if payload.visit.paid_egp > payload.visit.cost_egp:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="paid_egp cannot exceed cost_egp.",
+        )
+
+    cost_egp = int(payload.visit.cost_egp)
+    paid_egp = int(payload.visit.paid_egp)
+    case_cost_egp = max(0, int(payload.visit.case_cost_egp or 0))
+    if case_cost_egp > cost_egp:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="case_cost_egp cannot exceed cost_egp.",
+        )
+    case_cost_note = (payload.visit.case_cost_note or "").strip() or None
+    if case_cost_note and len(case_cost_note) > 160:
+        case_cost_note = case_cost_note[:160]
+    if case_cost_egp == 0:
+        case_cost_note = None
+
+    procedures = [
+        {"name": p.name.strip(), "cost_egp": int(p.cost_egp)}
+        for p in (payload.visit.procedures or [])
+        if (p.name or "").strip()
+    ]
+    if not procedures:
+        procedures = [
+            {
+                "name": payload.visit.service_name.strip(),
+                "cost_egp": cost_egp,
+            }
+        ]
+    procedures_total = sum(max(0, int(p["cost_egp"])) for p in procedures)
+    if procedures_total != cost_egp:
+        cost_egp = procedures_total
+        if paid_egp > cost_egp:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="paid_egp cannot exceed procedures total.",
+            )
+        if case_cost_egp > cost_egp:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="case_cost_egp cannot exceed procedures total.",
+            )
+
+    return cost_egp, paid_egp, case_cost_egp, case_cost_note, procedures
+
+
+def _replace_visit_procedures(
+    session: Session,
+    *,
+    organization_id: UUID,
+    visit: Visit,
+    procedures: list[dict[str, Any]],
+    performed_at: datetime,
+) -> None:
+    existing_procs = session.scalars(
+        select(VisitProcedure).where(VisitProcedure.visit_id == visit.id)
+    ).all()
+    for proc in existing_procs:
+        session.delete(proc)
+    session.flush()
+    for proc in procedures:
+        session.add(
+            VisitProcedure(
+                id=uuid4(),
+                organization_id=organization_id,
+                visit_id=visit.id,
+                procedure_name=proc["name"][:160],
+                cost_minor=max(0, int(proc["cost_egp"])) * 100,
+                currency_code="EGP",
+                status=ProcedureStatus.COMPLETED,
+                performed_at=performed_at,
+                notes="Synced from doctor app",
+            )
+        )
+
+
+def _reduce_synced_visit_revenue(session: Session, visit: Visit, reduce_egp: int) -> None:
+    remaining_minor = max(0, int(reduce_egp)) * 100
+    if remaining_minor <= 0:
+        return
+    txs = session.scalars(
+        select(FinancialTransaction)
+        .where(
+            FinancialTransaction.visit_id == visit.id,
+            FinancialTransaction.organization_id == visit.organization_id,
+            FinancialTransaction.type == TransactionType.REVENUE,
+            FinancialTransaction.status == TransactionStatus.POSTED,
+        )
+        .order_by(FinancialTransaction.effective_on.desc())
+    ).all()
+    for tx in txs:
+        if remaining_minor <= 0:
+            break
+        amount = tx.amount_minor or 0
+        if amount <= remaining_minor:
+            tx.status = TransactionStatus.VOIDED
+            tx.voided_at = datetime.now(UTC)
+            remaining_minor -= amount
+        else:
+            tx.amount_minor = amount - remaining_minor
+            remaining_minor = 0
+
+
+def _apply_synced_visit_paid(
+    *,
+    session: Session,
+    organization_id: UUID,
+    actor_user_id: UUID,
+    patient: Patient,
+    visit: Visit,
+    target_paid_egp: int,
+    service_name: str,
+) -> None:
+    target = max(0, int(target_paid_egp))
+    total = _egp_minor(visit.total_cost_minor)
+    if target > total:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"paid_egp cannot exceed visit total of {total}.",
+        )
+    old = _egp_minor(visit.paid_amount_minor)
+    if target == old:
+        return
+    if target > old:
+        delta = target - old
+        remaining = total - target
+        payment_note = (
+            f"Partial payment {target} of {total} EGP (remaining {remaining})"
+            if remaining > 0
+            else f"Full payment {target} EGP"
+        )
+        cat = _revenue_category(session, organization_id)
+        session.add(
+            FinancialTransaction(
+                id=uuid4(),
+                organization_id=organization_id,
+                type=TransactionType.REVENUE,
+                category_id=cat.id,
+                amount_minor=delta * 100,
+                currency_code="EGP",
+                description=(
+                    f"{payment_note}: {service_name} - "
+                    f"{patient.full_name} ({patient.patient_code}) [callcenter-sync]"
+                ),
+                patient_id=patient.id,
+                visit_id=visit.id,
+                doctor_id=visit.doctor_id,
+                effective_on=(visit.occurred_at or datetime.now(UTC)).date(),
+                status=TransactionStatus.POSTED,
+                created_by_user_id=actor_user_id,
+            )
+        )
+    else:
+        _reduce_synced_visit_revenue(session, visit, old - target)
+    visit.paid_amount_minor = target * 100
+
+
+def _update_existing_synced_visit(
+    *,
+    session: Session,
+    settings: Settings,
+    organization_id: UUID,
+    actor_user_id: UUID,
+    actor_role: UserRole,
+    visit: Visit,
+    payload: DoctorVisitSyncRequest,
+    external_source: str,
+    external_id: str,
+) -> dict[str, Any]:
+    """Idempotent re-sync must still refresh money/procedures (payment updates, bill edits)."""
+    del settings  # reserved for future org/actor overrides
+    patient = session.get(Patient, visit.patient_id)
+    if patient is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Synced visit patient not found.",
+        )
+
+    cost_egp, paid_egp, case_cost_egp, case_cost_note, procedures = _normalize_visit_money(payload)
+    completed_at = _parse_completed_at(payload.completed_at) or visit.occurred_at or datetime.now(UTC)
+    clinical = (payload.visit.clinical_notes or "").strip() or None
+
+    # Clamp current paid before lowering the bill total, then replace procedures/totals.
+    current_paid = _egp_minor(visit.paid_amount_minor)
+    if current_paid > cost_egp:
+        _apply_synced_visit_paid(
+            session=session,
+            organization_id=organization_id,
+            actor_user_id=actor_user_id,
+            patient=patient,
+            visit=visit,
+            target_paid_egp=cost_egp,
+            service_name=payload.visit.service_name,
+        )
+
+    visit.total_cost_minor = cost_egp * 100
+    visit.case_cost_minor = case_cost_egp * 100
+    visit.case_cost_note = case_cost_note
+    visit.chief_complaint = payload.visit.chief_complaint or clinical or visit.chief_complaint
+    visit.clinical_findings = clinical or visit.clinical_findings
+    visit.diagnosis_text = payload.visit.diagnosis or clinical or visit.diagnosis_text
+    if payload.visit.doctor_notes is not None:
+        visit.doctor_notes = payload.visit.doctor_notes
+    visit.status = VisitStatus.COMPLETED
+    visit.occurred_at = completed_at
+
+    _replace_visit_procedures(
+        session,
+        organization_id=organization_id,
+        visit=visit,
+        procedures=procedures,
+        performed_at=completed_at,
+    )
+    _apply_synced_visit_paid(
+        session=session,
+        organization_id=organization_id,
+        actor_user_id=actor_user_id,
+        patient=patient,
+        visit=visit,
+        target_paid_egp=paid_egp,
+        service_name=payload.visit.service_name,
+    )
+    persist_doctor_month_shares(session, visit.doctor_id, completed_at)
+
+    session.add(
+        AuditLog(
+            id=uuid4(),
+            organization_id=organization_id,
+            actor_user_id=actor_user_id,
+            actor_role=actor_role.value,
+            action="VISIT_SYNC_UPDATED",
+            target_type="visits",
+            target_id=visit.id,
+            description=f"Updated synced visit for {patient.full_name} ({patient.patient_code})",
+            occurred_at=datetime.now(UTC),
+            metadata_json={
+                "external_source": external_source,
+                "external_id": external_id,
+                "cost_egp": cost_egp,
+                "paid_egp": paid_egp,
+                "case_cost_egp": case_cost_egp,
+                "case_cost_note": case_cost_note,
+                "service_name": payload.visit.service_name,
+            },
+        )
+    )
+    session.commit()
+
+    return {
+        "created": False,
+        "updated": True,
+        "visitId": str(visit.id),
+        "appointmentId": str(visit.appointment_id) if visit.appointment_id else None,
+        "patientCode": patient.patient_code,
+        "patientId": str(patient.id),
+        "patientCreated": False,
+        "externalId": external_id,
+        "totalEgp": cost_egp,
+        "paidEgp": paid_egp,
+    }
+
+
 @router.post(
     "/doctor-visits",
     dependencies=[Depends(_require_integration_key)],
@@ -365,12 +643,6 @@ def sync_doctor_visit(
     session: Session = Depends(get_db_session),
     settings: Settings = Depends(get_settings),
 ) -> dict[str, Any]:
-    if payload.visit.paid_egp > payload.visit.cost_egp:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="paid_egp cannot exceed cost_egp.",
-        )
-
     organization_id, actor_user_id, actor_role = _resolve_org_and_actor(session, settings)
     external_source = payload.external_source.strip() or "callcenter-firebase"
     external_id = payload.external_id.strip()
@@ -383,16 +655,19 @@ def sync_doctor_visit(
         )
     )
     if existing is not None:
-        patient = session.get(Patient, existing.patient_id)
-        return {
-            "created": False,
-            "visitId": str(existing.id),
-            "appointmentId": str(existing.appointment_id) if existing.appointment_id else None,
-            "patientCode": patient.patient_code if patient else None,
-            "patientId": str(existing.patient_id),
-            "externalId": external_id,
-        }
+        return _update_existing_synced_visit(
+            session=session,
+            settings=settings,
+            organization_id=organization_id,
+            actor_user_id=actor_user_id,
+            actor_role=actor_role,
+            visit=existing,
+            payload=payload,
+            external_source=external_source,
+            external_id=external_id,
+        )
 
+    cost_egp, paid_egp, case_cost_egp, case_cost_note, procedures = _normalize_visit_money(payload)
     completed_at = _parse_completed_at(payload.completed_at)
     doctor = _resolve_doctor(session, organization_id, payload.doctor)
     patient = _find_patient_by_phone(session, organization_id, payload.patient.phone)
@@ -446,8 +721,6 @@ def sync_doctor_visit(
         )
     )
 
-    cost_egp = int(payload.visit.cost_egp)
-    paid_egp = int(payload.visit.paid_egp)
     shares = visit_share_snapshot(session, None)
     clinical = (payload.visit.clinical_notes or "").strip() or None
 
@@ -466,8 +739,8 @@ def sync_doctor_visit(
         status=VisitStatus.COMPLETED,
         total_cost_minor=cost_egp * 100,
         paid_amount_minor=paid_egp * 100,
-        case_cost_minor=0,
-        case_cost_note=None,
+        case_cost_minor=case_cost_egp * 100,
+        case_cost_note=case_cost_note,
         source_stream_id=None,
         doctor_share_percent=shares["doctor"],
         assistant_share_percent=shares["assistant"],
@@ -480,18 +753,13 @@ def sync_doctor_visit(
     session.flush()
     persist_doctor_month_shares(session, doctor.id, completed_at)
 
-    session.add(
-        VisitProcedure(
-            id=uuid4(),
-            organization_id=organization_id,
-            visit_id=visit.id,
-            procedure_name=payload.visit.service_name.strip(),
-            cost_minor=cost_egp * 100,
-            currency_code="EGP",
-            status=ProcedureStatus.COMPLETED,
-            performed_at=completed_at,
-            notes="Synced from doctor app",
-        )
+    # Case/lab cost is financial-only — never stored as a patient-facing procedure.
+    _replace_visit_procedures(
+        session,
+        organization_id=organization_id,
+        visit=visit,
+        procedures=procedures,
+        performed_at=completed_at,
     )
 
     if paid_egp > 0:
@@ -540,6 +808,8 @@ def sync_doctor_visit(
                 "patient_created": patient_created,
                 "cost_egp": cost_egp,
                 "paid_egp": paid_egp,
+                "case_cost_egp": case_cost_egp,
+                "case_cost_note": case_cost_note,
                 "service_name": payload.visit.service_name,
             },
         )
