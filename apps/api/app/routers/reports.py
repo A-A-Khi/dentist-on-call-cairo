@@ -15,7 +15,13 @@ from app.models.enums import UserRole, VisitStatus
 from app.models.identity import DoctorProfile, User
 from app.models.operations import CaseStream
 from app.models.patients import Patient, Visit, VisitProcedure
-from app.services.revenue_split import compute_share_amounts_with_month_context, split_basis_egp
+from app.services.revenue_split import (
+    CLINIC_TZ,
+    clinic_month_start,
+    clinic_today,
+    compute_share_amounts_with_month_context,
+    split_basis_egp,
+)
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 
@@ -39,17 +45,17 @@ def _period_bounds(
     date_from: str | None,
     date_to: str | None,
 ) -> tuple[datetime, datetime, str]:
-    today = datetime.now(UTC).date()
+    today = clinic_today()
     preset_key = (preset or "month").lower()
 
     if date_from or date_to:
-        start_d = _parse_day(date_from) or today.replace(day=1)
+        start_d = _parse_day(date_from) or clinic_month_start(today)
         end_d = _parse_day(date_to) or today
         if end_d < start_d:
             start_d, end_d = end_d, start_d
         return (
-            datetime.combine(start_d, time.min, tzinfo=UTC),
-            datetime.combine(end_d, time.max, tzinfo=UTC),
+            datetime.combine(start_d, time.min, tzinfo=CLINIC_TZ).astimezone(UTC),
+            datetime.combine(end_d, time.max, tzinfo=CLINIC_TZ).astimezone(UTC),
             "custom",
         )
 
@@ -67,13 +73,14 @@ def _period_bounds(
         end_d = today
         label = "quarter"
     else:
-        start_d = today.replace(day=1)
+        # Clinic month starts on the 11th (e.g. 11 Nov → today).
+        start_d = clinic_month_start(today)
         end_d = today
         label = "month"
 
     return (
-        datetime.combine(start_d, time.min, tzinfo=UTC),
-        datetime.combine(end_d, time.max, tzinfo=UTC),
+        datetime.combine(start_d, time.min, tzinfo=CLINIC_TZ).astimezone(UTC),
+        datetime.combine(end_d, time.max, tzinfo=CLINIC_TZ).astimezone(UTC),
         label,
     )
 

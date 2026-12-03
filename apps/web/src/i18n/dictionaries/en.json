@@ -278,7 +278,7 @@
     "fullyPaid": "Fully paid",
     "partialPayment": "Partial payment — debt will stay on the patient chart",
     "caseCosts": "Case costs (lab, materials…)",
-    "caseCostsHint": "Deducted before doctor (tiered on monthly net) / assistant / referrer percentages.",
+    "caseCostsHint": "Deducted before doctor (tiered on clinic-month net from the 11th) / assistant / referrer percentages.",
     "caseCostsNote": "Cost note",
     "caseCostsNotePlaceholder": "e.g. Laboratory",
     "splitBasis": "Amount after costs",
@@ -291,7 +291,7 @@
     "patientLastSource": "Patient registration source",
     "noStreams": "No external case streams yet — add them in Settings. You can still save as Dentist on Call.",
     "saveError": "Could not save the visit. Check your connection and try again.",
-    "splitPreview": "Estimated split after case costs (final doctor share is tiered by their monthly net)"
+    "splitPreview": "Estimated split after case costs (final doctor share is tiered by clinic-month net from the 11th)"
   },
   "visitEdit": {
     "title": "Edit Clinical Visit",
@@ -370,7 +370,7 @@
       "assistantShare": "Assistant 15%",
       "referralShare": "Referrer Share"
     },
-    "splitHelp": "Net clinic profit = clinic share after case costs, tiered doctor share on monthly net cases (35% to 50k, then 20% to 100k, then 10% to 200k, then 5%), assistant 15%, and referrer % − expenses. Applies from 11 Nov 2026.",
+    "splitHelp": "Net clinic profit = clinic share after case costs, tiered doctor share on monthly net cases (35% to 50k, then 20% to 100k, then 10% to 200k, then 5%), assistant 15%, and referrer % − expenses. Clinic month starts on the 11th (from 11 Nov 2026).",
     "transactionRegister": "Clinical Transactions Register",
     "postTransaction": "+ Post Transaction",
     "editTransaction": "Edit entry",
@@ -404,7 +404,7 @@
     "doctorReport": "Doctor Throughput",
     "patientGrowth": "Patient Acquisition Trends",
     "periodWeek": "This Week",
-    "periodMonth": "This Month",
+    "periodMonth": "Clinic month (from 11th)",
     "periodQuarter": "This Quarter",
     "periodYear": "Year to Date",
     "periodCustom": "Custom",
@@ -490,9 +490,9 @@
     "categoriesTitle": "Financial Categories",
     "categoriesHelp": "Define expense and revenue categories (e.g. Social Media Ads, Materials) used when posting ledger entries.",
     "streamsTitle": "Case Acquisition Streams",
-    "streamsHelp": "Define where cases come from. Ads / Walk-in = owned channels (referrer 0%). Partner clinics and other referrers: set their % here. Doctor share is tiered on monthly net after case costs; assistant 15% is fixed; remainder is Dentist on Call.",
+    "streamsHelp": "Define where cases come from. Ads / Walk-in = owned channels (referrer 0%). Partner clinics and other referrers: set their % here. Doctor share is tiered on the clinic month (starts on the 11th) net after case costs; assistant 15% is fixed; remainder is Dentist on Call.",
     "referralPercent": "Referrer %",
-    "referralPercentHelp": "0–50%. Use 0 for ads and walk-in. Doctor share is tiered (35→5% by monthly net); assistant 15% is fixed; the rest goes to Dentist on Call.",
+    "referralPercentHelp": "0–50%. Use 0 for ads and walk-in. Doctor share is tiered (35→5% by clinic-month net from the 11th); assistant 15% is fixed; the rest goes to Dentist on Call.",
     "clinicName": "Clinic Legal Name",
     "timezone": "Timezone",
     "defaultLocale": "Default Interface Language",

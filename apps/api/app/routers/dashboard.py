@@ -21,7 +21,13 @@ from app.models.identity import DoctorProfile, User
 from app.models.operations import FinancialTransaction
 from app.models.patients import Patient, Visit
 from app.models.scheduling import Appointment
-from app.services.revenue_split import compute_share_amounts_for_orm_visits, split_basis_egp
+from app.services.revenue_split import (
+    CLINIC_TZ,
+    clinic_month_start,
+    clinic_today,
+    compute_share_amounts_for_orm_visits,
+    split_basis_egp,
+)
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
@@ -31,18 +37,19 @@ def _egp(minor: int | None) -> int:
 
 
 def _today_bounds() -> tuple[datetime, datetime, date]:
-    today = datetime.now(UTC).date()
-    start = datetime.combine(today, time.min, tzinfo=UTC)
-    end = datetime.combine(today, time.max, tzinfo=UTC)
+    today = clinic_today()
+    start = datetime.combine(today, time.min, tzinfo=CLINIC_TZ).astimezone(UTC)
+    end = datetime.combine(today, time.max, tzinfo=CLINIC_TZ).astimezone(UTC)
     return start, end, today
 
 
 def _month_bounds() -> tuple[datetime, datetime, date, date]:
-    today = datetime.now(UTC).date()
-    start_d = today.replace(day=1)
+    """Clinic month-to-date: from the 11th through today (Africa/Cairo)."""
+    today = clinic_today()
+    start_d = clinic_month_start(today)
     return (
-        datetime.combine(start_d, time.min, tzinfo=UTC),
-        datetime.combine(today, time.max, tzinfo=UTC),
+        datetime.combine(start_d, time.min, tzinfo=CLINIC_TZ).astimezone(UTC),
+        datetime.combine(today, time.max, tzinfo=CLINIC_TZ).astimezone(UTC),
         start_d,
         today,
     )

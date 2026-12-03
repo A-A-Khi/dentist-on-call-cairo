@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from app.services.revenue_split import (
+    CLINIC_TZ,
     DOCTOR_SHARE_PERCENT,
     VisitShareInput,
+    clinic_month_key,
+    clinic_month_start,
     compute_share_amounts_by_visit,
+    month_bounds_utc,
     progressive_doctor_egp,
     split_basis_egp,
 )
@@ -100,3 +105,45 @@ def test_case_cost_reduces_basis_before_tiers() -> None:
     # Net 50k @ 35%
     assert amounts[visit.id]["basis"] == 50_000
     assert amounts[visit.id]["doctor"] == 17_500
+
+
+def test_clinic_month_starts_on_the_11th() -> None:
+    assert clinic_month_start(date(2026, 12, 3)) == date(2026, 11, 11)
+    assert clinic_month_start(date(2026, 11, 11)) == date(2026, 11, 11)
+    assert clinic_month_start(date(2026, 11, 10)) == date(2026, 10, 11)
+    assert clinic_month_key(date(2026, 12, 3)) == (2026, 11)
+    assert clinic_month_key(date(2026, 12, 11)) == (2026, 12)
+
+
+def test_clinic_month_bounds_span_11th_to_10th() -> None:
+    around = datetime(2026, 12, 3, 15, 0, tzinfo=CLINIC_TZ)
+    start, end = month_bounds_utc(around)
+    assert start.astimezone(CLINIC_TZ).date() == date(2026, 11, 11)
+    assert end.astimezone(CLINIC_TZ).date() == date(2026, 12, 11)
+
+
+def test_tiers_accumulate_across_calendar_month_boundary() -> None:
+    """Nov 20 and Dec 5 are the same clinic month (11 Nov → 10 Dec)."""
+    doctor_id = uuid4()
+    cairo = ZoneInfo("Africa/Cairo")
+    first = VisitShareInput(
+        id=uuid4(),
+        doctor_id=doctor_id,
+        occurred_at=datetime(2026, 11, 20, 12, 0, tzinfo=cairo),
+        paid_egp=50_000,
+        case_cost_egp=0,
+        assistant_percent=15,
+        referral_percent=0,
+    )
+    second = VisitShareInput(
+        id=uuid4(),
+        doctor_id=doctor_id,
+        occurred_at=datetime(2026, 12, 5, 12, 0, tzinfo=cairo),
+        paid_egp=50_000,
+        case_cost_egp=0,
+        assistant_percent=15,
+        referral_percent=0,
+    )
+    amounts = compute_share_amounts_by_visit([first, second])
+    assert amounts[first.id]["doctor"] == 17_500  # 35% of first 50k
+    assert amounts[second.id]["doctor"] == 10_000  # 20% of next 50k in same clinic month

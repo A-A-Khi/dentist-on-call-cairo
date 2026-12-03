@@ -630,6 +630,9 @@ def _update_existing_synced_visit(
         "externalId": external_id,
         "totalEgp": cost_egp,
         "paidEgp": paid_egp,
+        "caseCostEgp": case_cost_egp,
+        "caseCostNote": case_cost_note,
+        "splitBasisEgp": max(0, paid_egp - case_cost_egp),
     }
 
 
@@ -826,6 +829,9 @@ def sync_doctor_visit(
         "externalId": external_id,
         "totalEgp": cost_egp,
         "paidEgp": paid_egp,
+        "caseCostEgp": case_cost_egp,
+        "caseCostNote": case_cost_note,
+        "splitBasisEgp": max(0, paid_egp - case_cost_egp),
     }
 
 

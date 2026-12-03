@@ -1,7 +1,8 @@
 """Case revenue share: doctor / assistant / referrer / Dentist on Call.
 
 Doctor share (from 2026-11-11): progressive tiers on the doctor's monthly net
-case basis (paid − case costs), in Africa/Cairo calendar months:
+case basis (paid − case costs). Clinic months run Africa/Cairo and start on the
+11th (e.g. 11 Nov → 10 Dec, then 11 Dec → 10 Jan):
 
   0 – 50,000   → 35%
   50,001 – 100,000 → 20%
@@ -14,7 +15,7 @@ Visits before the policy date keep the legacy fixed 35% doctor share.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time
 from typing import Any, Sequence
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -39,6 +40,34 @@ DOCTOR_SHARE_BRACKETS: tuple[tuple[int | None, int], ...] = (
 
 POLICY_START_DATE = date(2026, 11, 11)
 CLINIC_TZ = ZoneInfo("Africa/Cairo")
+# Operations / commission month starts on this day each calendar month.
+CLINIC_MONTH_START_DAY = 11
+
+
+def clinic_month_start(day: date) -> date:
+    """First day (inclusive) of the Dentist on Call month containing `day`."""
+    if day.day >= CLINIC_MONTH_START_DAY:
+        return date(day.year, day.month, CLINIC_MONTH_START_DAY)
+    if day.month == 1:
+        return date(day.year - 1, 12, CLINIC_MONTH_START_DAY)
+    return date(day.year, day.month - 1, CLINIC_MONTH_START_DAY)
+
+
+def clinic_month_end_exclusive(start: date) -> date:
+    """Day after the last day of the clinic month that begins on `start`."""
+    if start.month == 12:
+        return date(start.year + 1, 1, CLINIC_MONTH_START_DAY)
+    return date(start.year, start.month + 1, CLINIC_MONTH_START_DAY)
+
+
+def clinic_month_key(day: date) -> tuple[int, int]:
+    """Stable (year, month) key for the clinic month — labeled by its start month."""
+    start = clinic_month_start(day)
+    return start.year, start.month
+
+
+def clinic_today() -> date:
+    return datetime.now(CLINIC_TZ).date()
 
 
 @dataclass(frozen=True)
@@ -189,7 +218,8 @@ def compute_share_amounts_by_visit(
     grouped: dict[tuple[UUID, int, int], list[VisitShareInput]] = {}
     for visit in visits:
         local = visit_local_date(visit.occurred_at)
-        key = (visit.doctor_id, local.year, local.month)
+        year, month = clinic_month_key(local)
+        key = (visit.doctor_id, year, month)
         grouped.setdefault(key, []).append(visit)
 
     out: dict[UUID, dict[str, int]] = {}
@@ -257,9 +287,8 @@ def compute_share_amounts_with_month_context(
         return {}
     needed: set[tuple[UUID, datetime]] = set()
     for visit in visits:
-        local = visit_local_date(visit.occurred_at)
-        # One anchor datetime per doctor-month is enough for load_doctor_month_visits.
-        needed.add((visit.doctor_id, datetime(local.year, local.month, 15, tzinfo=CLINIC_TZ)))
+        # Anchor inside the clinic month; load_doctor_month_visits uses day-11 bounds.
+        needed.add((visit.doctor_id, visit.occurred_at))
 
     by_id: dict[UUID, Visit] = {v.id: v for v in visits}
     for doctor_id, anchor in needed:
@@ -269,14 +298,13 @@ def compute_share_amounts_with_month_context(
 
 
 def month_bounds_utc(around: datetime) -> tuple[datetime, datetime]:
-    """Inclusive-start / exclusive-end UTC bounds for the Cairo calendar month of `around`."""
+    """Inclusive-start / exclusive-end UTC bounds for the clinic month (starts on the 11th)."""
     dt = around if around.tzinfo is not None else around.replace(tzinfo=UTC)
-    local = dt.astimezone(CLINIC_TZ)
-    start_local = local.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    if start_local.month == 12:
-        end_local = start_local.replace(year=start_local.year + 1, month=1)
-    else:
-        end_local = start_local.replace(month=start_local.month + 1)
+    local_day = dt.astimezone(CLINIC_TZ).date()
+    start_d = clinic_month_start(local_day)
+    end_d = clinic_month_end_exclusive(start_d)
+    start_local = datetime.combine(start_d, time.min, tzinfo=CLINIC_TZ)
+    end_local = datetime.combine(end_d, time.min, tzinfo=CLINIC_TZ)
     return start_local.astimezone(UTC), end_local.astimezone(UTC)
 
 
@@ -296,7 +324,7 @@ def load_doctor_month_visits(session: Session, doctor_id: UUID, around: datetime
 
 
 def persist_doctor_month_shares(session: Session, doctor_id: UUID, around: datetime) -> None:
-    """Rewrite doctor/org % snapshots for all visits in that doctor's Cairo month."""
+    """Rewrite doctor/org % snapshots for all visits in that doctor's clinic month (from the 11th)."""
     visits = load_doctor_month_visits(session, doctor_id, around)
     if not visits:
         return
@@ -402,15 +430,16 @@ def serialize_visit_revenue_share(session: Session, visit: Visit) -> dict[str, A
 
 
 def backfill_progressive_doctor_shares(session: Session) -> int:
-    """Recalc snapshots for every doctor-month that has visits on/after the policy date."""
-    start_at = datetime.combine(POLICY_START_DATE, datetime.min.time(), tzinfo=CLINIC_TZ).astimezone(UTC)
+    """Recalc snapshots for every doctor clinic-month that has visits on/after the policy date."""
+    start_at = datetime.combine(POLICY_START_DATE, time.min, tzinfo=CLINIC_TZ).astimezone(UTC)
     visits = session.scalars(
         select(Visit).where(Visit.occurred_at >= start_at).order_by(Visit.occurred_at.asc(), Visit.id.asc())
     ).all()
     seen: set[tuple[UUID, int, int]] = set()
     for visit in visits:
         local = visit_local_date(visit.occurred_at)
-        key = (visit.doctor_id, local.year, local.month)
+        year, month = clinic_month_key(local)
+        key = (visit.doctor_id, year, month)
         if key in seen:
             continue
         seen.add(key)

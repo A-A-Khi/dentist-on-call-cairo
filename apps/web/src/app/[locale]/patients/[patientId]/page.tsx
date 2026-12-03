@@ -26,7 +26,11 @@ function visitMoney(v: Visit) {
     v.procedures.reduce((sum, p) => sum + (typeof p.costEGP === "number" ? p.costEGP : 0), 0);
   const paid = v.paidAmountEGP ?? 0;
   const remaining = v.remainingEGP ?? Math.max(total - paid, 0);
-  return { total, paid, remaining };
+  const caseCost = Math.max(0, v.caseCostEGP ?? v.revenueShare?.caseCostEGP ?? 0);
+  const caseCostNote = v.caseCostNote || v.revenueShare?.caseCostNote || null;
+  const splitBasis =
+    v.revenueShare?.basisEGP ?? Math.max(0, paid - caseCost);
+  return { total, paid, remaining, caseCost, caseCostNote, splitBasis };
 }
 
 export default function PatientProfilePage() {
@@ -657,6 +661,25 @@ export default function PatientProfilePage() {
                               </span>
                             </div>
                           </div>
+                          {money.caseCost > 0 ? (
+                            <div className="grid grid-cols-2 gap-2 text-[11px] rounded-lg border border-rose-200/70 bg-rose-50/60 px-2.5 py-2">
+                              <div>
+                                <span className="text-muted block">
+                                  {t.caseCosts}
+                                  {money.caseCostNote ? ` — ${money.caseCostNote}` : ""}
+                                </span>
+                                <span className="font-mono font-bold text-rose-600">
+                                  −{money.caseCost.toLocaleString()} {t.currency}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-muted block">{t.splitBasis}</span>
+                                <span className="font-mono font-bold text-primary">
+                                  {money.splitBasis.toLocaleString()} {t.currency}
+                                </span>
+                              </div>
+                            </div>
+                          ) : null}
 
                           {payingVisitId === v.id ? (
                             <div className="space-y-2">
