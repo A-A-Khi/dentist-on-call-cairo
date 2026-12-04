@@ -96,12 +96,12 @@ export function AppShell({ locale, role: roleProp, children }: AppShellProps) {
         doctorLabel={dict.roles.doctor}
       />
 
-      <div className="flex flex-1 overflow-hidden">
-        <div className="hidden md:flex shrink-0">
+      <div className="flex min-w-0 flex-1 overflow-hidden">
+        <div className="hidden shrink-0 md:flex">
           <AppSidebar locale={locale} role={role} dict={dict.nav} />
         </div>
 
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 mobile-nav-pad">
+        <main className="min-w-0 flex-1 overflow-x-clip overflow-y-auto p-4 mobile-nav-pad sm:p-6 lg:p-8">
           <div className="page-container animate-fade-in">{children}</div>
         </main>
       </div>

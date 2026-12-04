@@ -2,10 +2,11 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { AppShell } from "../../../components/layout/AppShell";
 import { PageHeader } from "../../../components/layout/PageHeader";
 import { PageSection } from "../../../components/layout/PageSection";
+import { OPEN_POST_TRANSACTION_EVENT } from "../../../components/layout/MobileNav";
 import { Badge } from "../../../components/ui/Badge";
 import { CountUp } from "../../../components/ui/CountUp";
 import {
@@ -54,6 +55,7 @@ function visitMoney(v: Visit) {
 export default function FinancialsPage() {
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const locale = (params?.locale as string) || "en";
   const dict = getDictionarySync(locale);
   const isAr = locale === "ar";
@@ -72,13 +74,6 @@ export default function FinancialsPage() {
   const [editDescription, setEditDescription] = useState("");
   const [editDate, setEditDate] = useState("");
   const [isSaving, setIsSaving] = useState(false);
-
-  useEffect(() => {
-    const role = getStoredSessionUser()?.role ?? "DOCTOR";
-    if (role !== "ADMIN") {
-      router.replace(getDashboardHref(locale, "DOCTOR"));
-    }
-  }, [locale, router]);
   const [postError, setPostError] = useState<string | null>(null);
   const [payingVisitId, setPayingVisitId] = useState<string | null>(null);
   const [paymentAmount, setPaymentAmount] = useState("");
@@ -90,6 +85,35 @@ export default function FinancialsPage() {
   const [isPayingOut, setIsPayingOut] = useState(false);
   const [density, setDensity] = useTableDensity("compact");
   const [sort, setSort] = useState<SortState>({ id: "date", dir: "desc" });
+
+  const openPostTransaction = () => {
+    setPostError(null);
+    setEditingTx(null);
+    setTxType("EXPENSE");
+    setEditAmount("");
+    setEditDescription("");
+    setEditDate("");
+    setIsPostOpen(true);
+  };
+
+  useEffect(() => {
+    const role = getStoredSessionUser()?.role ?? "DOCTOR";
+    if (role !== "ADMIN") {
+      router.replace(getDashboardHref(locale, "DOCTOR"));
+    }
+  }, [locale, router]);
+
+  useEffect(() => {
+    const onOpen = () => openPostTransaction();
+    window.addEventListener(OPEN_POST_TRANSACTION_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_POST_TRANSACTION_EVENT, onOpen);
+  }, []);
+
+  useEffect(() => {
+    if (searchParams?.get("post") !== "1") return;
+    openPostTransaction();
+    router.replace(`/${locale}/financials`, { scroll: false });
+  }, [searchParams, locale, router]);
 
   const filteredCategories = useMemo(
     () => categories.filter((c) => c.transactionType === txType && c.isActive),
@@ -341,27 +365,21 @@ export default function FinancialsPage() {
           title={dict.financials.title}
           subtitle={dict.financials.subtitle}
           actions={
-            <Button
-              type="button"
-              variant="primary"
-              size="sm"
-              aria-label={dict.financials.postTransaction}
-              title={dict.financials.postTransaction}
-              className="!h-9 !w-9 !rounded-lg !px-0"
-              onClick={() => {
-                setPostError(null);
-                setEditingTx(null);
-                setTxType("EXPENSE");
-                setEditAmount("");
-                setEditDescription("");
-                setEditDate("");
-                setIsPostOpen(true);
-              }}
-            >
-              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.25" aria-hidden>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14m7-7H5" />
-              </svg>
-            </Button>
+            <div className="hidden md:block">
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                aria-label={dict.financials.postTransaction}
+                title={dict.financials.postTransaction}
+                className="!h-9 !w-9 !rounded-lg !px-0"
+                onClick={openPostTransaction}
+              >
+                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.25" aria-hidden>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14m7-7H5" />
+                </svg>
+              </Button>
+            </div>
           }
         />
 
@@ -402,57 +420,61 @@ export default function FinancialsPage() {
                   </span>
                 )}
               </div>
-              <CountUp
-                value={Math.abs(netProfit)}
-                locale={locale}
-                prefix={netProfit >= 0 ? "+" : "−"}
-                suffix={
-                  <span className="ms-2 text-base font-medium text-secondary sm:text-lg">
-                    {currency}
-                  </span>
-                }
-                durationMs={1200}
-                className={`mt-1 inline-block font-mono text-4xl font-semibold tracking-tight tabular-nums sm:text-5xl ${
-                  netProfit >= 0 ? "text-emerald-700" : "text-rose-700"
-                }`}
-              />
+              <div className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <CountUp
+                  value={Math.abs(netProfit)}
+                  locale={locale}
+                  prefix={netProfit >= 0 ? "+" : "−"}
+                  durationMs={1200}
+                  className={`min-w-0 font-mono text-[clamp(1.75rem,8vw,3rem)] font-semibold tracking-tight tabular-nums sm:text-5xl ${
+                    netProfit >= 0 ? "text-emerald-700" : "text-rose-700"
+                  }`}
+                />
+                <span className="text-sm font-medium text-secondary sm:text-lg">{currency}</span>
+              </div>
               <p className="mt-2 text-xs text-muted">
                 {isAr ? "حصة العيادة − المصروفات" : "Clinic share − expenses"}
               </p>
             </div>
 
             <div className="grid grid-cols-1 gap-4 border-t border-[var(--border-subtle)] pt-4 sm:grid-cols-3 sm:gap-0">
-              <div className="sm:pe-5">
+              <div className="min-w-0 sm:pe-5">
                 <p className="text-xs text-muted">{dict.financials.stats.revenue}</p>
-                <CountUp
-                  value={totalRevenue}
-                  locale={locale}
-                  prefix="+"
-                  suffix={<span className="ms-1 text-xs font-medium text-muted">{currency}</span>}
-                  durationMs={1000}
-                  className="mt-1 inline-block font-mono text-xl font-semibold tabular-nums text-emerald-700"
-                />
+                <div className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-1">
+                  <CountUp
+                    value={totalRevenue}
+                    locale={locale}
+                    prefix="+"
+                    durationMs={1000}
+                    className="min-w-0 font-mono text-lg font-semibold tabular-nums text-emerald-700 sm:text-xl"
+                  />
+                  <span className="text-xs font-medium text-muted">{currency}</span>
+                </div>
               </div>
-              <div className="sm:border-s sm:border-[var(--border-subtle)] sm:px-5">
+              <div className="min-w-0 sm:border-s sm:border-[var(--border-subtle)] sm:px-5">
                 <p className="text-xs text-muted">{dict.financials.stats.clinicShare}</p>
-                <CountUp
-                  value={clinicShare}
-                  locale={locale}
-                  suffix={<span className="ms-1 text-xs font-medium text-muted">{currency}</span>}
-                  durationMs={1050}
-                  className="mt-1 inline-block font-mono text-xl font-semibold tabular-nums text-primary"
-                />
+                <div className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-1">
+                  <CountUp
+                    value={clinicShare}
+                    locale={locale}
+                    durationMs={1050}
+                    className="min-w-0 font-mono text-lg font-semibold tabular-nums text-primary sm:text-xl"
+                  />
+                  <span className="text-xs font-medium text-muted">{currency}</span>
+                </div>
               </div>
-              <div className="sm:border-s sm:border-[var(--border-subtle)] sm:ps-5">
+              <div className="min-w-0 sm:border-s sm:border-[var(--border-subtle)] sm:ps-5">
                 <p className="text-xs text-muted">{dict.financials.stats.expenses}</p>
-                <CountUp
-                  value={totalExpense}
-                  locale={locale}
-                  prefix="−"
-                  suffix={<span className="ms-1 text-xs font-medium text-muted">{currency}</span>}
-                  durationMs={1100}
-                  className="mt-1 inline-block font-mono text-xl font-semibold tabular-nums text-rose-700"
-                />
+                <div className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-1">
+                  <CountUp
+                    value={totalExpense}
+                    locale={locale}
+                    prefix="−"
+                    durationMs={1100}
+                    className="min-w-0 font-mono text-lg font-semibold tabular-nums text-rose-700 sm:text-xl"
+                  />
+                  <span className="text-xs font-medium text-muted">{currency}</span>
+                </div>
               </div>
             </div>
           </section>
@@ -494,24 +516,24 @@ export default function FinancialsPage() {
                           {visit.doctorName ? ` • ${visit.doctorName}` : ""}
                         </p>
                       </div>
-                      <div className="grid grid-cols-3 gap-4 text-[11px] text-end sm:text-start">
-                        <div>
-                          <span className="block text-muted">{dict.patientProfile.totalCost}</span>
-                          <span className="font-mono font-semibold text-secondary">
+                      <div className="grid grid-cols-3 gap-2 text-[11px] text-end sm:gap-4 sm:text-start">
+                        <div className="min-w-0">
+                          <span className="block truncate text-muted">{dict.patientProfile.totalCost}</span>
+                          <span className="block truncate font-mono font-semibold tabular-nums text-secondary">
                             {money.total.toLocaleString()}
                           </span>
                         </div>
-                        <div>
-                          <span className="block text-muted">{dict.patientProfile.amountPaid}</span>
-                          <span className="font-mono font-semibold text-emerald-700">
+                        <div className="min-w-0">
+                          <span className="block truncate text-muted">{dict.patientProfile.amountPaid}</span>
+                          <span className="block truncate font-mono font-semibold tabular-nums text-emerald-700">
                             {money.paid.toLocaleString()}
                           </span>
                         </div>
-                        <div>
-                          <span className="block text-muted">
+                        <div className="min-w-0">
+                          <span className="block truncate text-muted">
                             {dict.patientProfile.remainingBalance}
                           </span>
-                          <span className="font-mono font-bold text-rose-700">
+                          <span className="block truncate font-mono font-bold tabular-nums text-rose-700">
                             {money.remaining.toLocaleString()}
                           </span>
                         </div>

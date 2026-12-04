@@ -628,13 +628,13 @@ export function DataTable<T>({
                     onClick={() => setOpenId(id)}
                   >
                     <div className="data-table-card-line1">
-                      <div className="data-table-card-identity min-w-0">{identity ?? "–"}</div>
-                      <div className="data-table-card-value data-table-num shrink-0">{value ?? null}</div>
+                      <div className="data-table-card-identity">{identity ?? "–"}</div>
+                      <div className="data-table-card-value data-table-num">{value ?? null}</div>
                     </div>
                     <div className="data-table-card-line2">
-                      <div className="data-table-card-state min-w-0">{state ?? null}</div>
+                      <div className="data-table-card-state">{state ?? null}</div>
                       {metaCol ? (
-                        <div className="data-table-card-meta min-w-0 truncate">
+                        <div className="data-table-card-meta">
                           <LabeledMeta label={metaLabel}>{meta}</LabeledMeta>
                         </div>
                       ) : null}

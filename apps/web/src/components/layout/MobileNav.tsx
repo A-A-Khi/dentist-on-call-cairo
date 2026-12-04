@@ -13,6 +13,9 @@ import {
 } from "./nav-config";
 import { NAV_ICONS } from "./nav-icons";
 
+/** Dispatched by the center FAB on /financials so the page can open the post modal. */
+export const OPEN_POST_TRANSACTION_EVENT = "doc:open-post-transaction";
+
 export interface MobileNavProps {
   locale: string;
   role?: NavRole;
@@ -54,8 +57,11 @@ export function MobileNav({ locale, role = "ADMIN" }: MobileNavProps) {
     pathname === href || pathname.startsWith(`${href}/`);
 
   const dashboardHref = getDashboardHref(locale, role);
+  const isFinancials = pathname === `/${locale}/financials` || pathname.startsWith(`/${locale}/financials/`);
   const fabHref = `/${locale}/patients/new`;
-  const fabTitle = dict.patients.addPatient;
+  const fabTitle = isFinancials ? dict.financials.postTransaction : dict.patients.addPatient;
+  const fabClassName =
+    "-mt-6 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0a0a0a] text-white ring-4 ring-[var(--bg-main)] active:scale-95 transition-colors shrink-0 hover:bg-[#1a1a1a]";
   const moreLabel = dict.nav.more ?? (locale === "ar" ? "المزيد" : "More");
 
   const moreItems = useMemo(
@@ -93,16 +99,27 @@ export function MobileNav({ locale, role = "ADMIN" }: MobileNavProps) {
             <span className="scale-110">{NAV_ICONS.patients}</span>
           </NavItem>
 
-          <Link
-            href={fabHref}
-            className="-mt-6 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0a0a0a] text-white ring-4 ring-[var(--bg-main)] active:scale-95 transition-colors shrink-0 hover:bg-[#1a1a1a]"
-            title={fabTitle}
-            aria-label={fabTitle}
-          >
-            <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden>
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 4v16m8-8H4" />
-            </svg>
-          </Link>
+          {isFinancials ? (
+            <button
+              type="button"
+              className={fabClassName}
+              title={fabTitle}
+              aria-label={fabTitle}
+              onClick={() => {
+                window.dispatchEvent(new CustomEvent(OPEN_POST_TRANSACTION_EVENT));
+              }}
+            >
+              <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 4v16m8-8H4" />
+              </svg>
+            </button>
+          ) : (
+            <Link href={fabHref} className={fabClassName} title={fabTitle} aria-label={fabTitle}>
+              <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 4v16m8-8H4" />
+              </svg>
+            </Link>
+          )}
 
           <NavItem
             href={`/${locale}/calendar`}

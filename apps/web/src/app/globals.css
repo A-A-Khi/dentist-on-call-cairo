@@ -639,8 +639,6 @@ thead .data-table-pin {
   list-style: none;
   margin: 0;
   padding: 0;
-  max-height: 70vh;
-  overflow: auto;
 }
 
 .data-table-card {
@@ -666,9 +664,12 @@ thead .data-table-pin {
   align-items: baseline;
   justify-content: space-between;
   gap: 0.75rem;
+  min-width: 0;
 }
 
 .data-table-card-identity {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: 0.875rem;
   font-weight: 600;
   color: var(--text-primary);
@@ -678,11 +679,16 @@ thead .data-table-pin {
 }
 
 .data-table-card-value {
-  font-size: 0.875rem;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 48%;
+  font-size: 0.8125rem;
   font-weight: 600;
   color: var(--text-primary);
   text-align: end;
-  min-width: 4.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .data-table-card-line2 {
@@ -692,6 +698,7 @@ thead .data-table-pin {
   gap: 0.75rem;
   margin-top: 0.3rem;
   font-size: 0.75rem;
+  min-width: 0;
 }
 
 .data-table-card-state {
@@ -699,11 +706,16 @@ thead .data-table-pin {
   align-items: center;
   gap: 0.35rem;
   min-width: 0;
+  overflow: hidden;
 }
 
 .data-table-card-meta {
+  min-width: 0;
   text-align: end;
   color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 @container data-table (max-width: 699px) {
