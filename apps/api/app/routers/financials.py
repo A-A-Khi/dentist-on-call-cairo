@@ -513,7 +513,8 @@ def update_transaction(
     category_changed = payload.category_id is not None or (
         payload.category_name is not None and payload.category_name.strip() != ""
     )
-    type_changed = payload.type is not None and tx_type != TransactionType(before["type"])
+    type_changed = payload.type is not None and tx_type != TransactionType(str(before["type"]))
+    category: FinancialCategory
     if category_changed or type_changed:
         category = _resolve_category(
             session=session,
@@ -524,12 +525,13 @@ def update_transaction(
         )
         tx.category_id = category.id
     else:
-        category = session.get(FinancialCategory, tx.category_id)
-        if category is None or category.transaction_type != tx_type:
+        existing_category = session.get(FinancialCategory, tx.category_id)
+        if existing_category is None or existing_category.transaction_type != tx_type:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Choose a category that matches the transaction type.",
             )
+        category = existing_category
 
     if payload.amount_egp is not None:
         if visit is not None and tx.type == TransactionType.REVENUE:

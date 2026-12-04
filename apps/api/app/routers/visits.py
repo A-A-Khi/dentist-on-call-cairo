@@ -680,7 +680,7 @@ def update_visit(
         and payload.paid_egp is not None
     )
     old_paid = _egp(visit.paid_amount_minor)
-    target_paid = max(0, int(payload.paid_egp)) if paid_requested else old_paid
+    target_paid = max(0, int(payload.paid_egp or 0)) if paid_requested else old_paid
     new_total = (
         sum(max(p.cost_egp, 0) for p in payload.procedures)
         if payload.procedures is not None

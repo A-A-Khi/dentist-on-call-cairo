@@ -333,7 +333,13 @@ _allowed_origins.extend(
 )
 # De-dupe while preserving order
 _seen: set[str] = set()
-_allowed_origins = [o for o in _allowed_origins if not (o in _seen or _seen.add(o))]
+_deduped_origins: list[str] = []
+for origin in _allowed_origins:
+    if origin in _seen:
+        continue
+    _seen.add(origin)
+    _deduped_origins.append(origin)
+_allowed_origins = _deduped_origins
 
 app.add_middleware(
     CORSMiddleware,

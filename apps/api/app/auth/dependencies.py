@@ -2,7 +2,7 @@ import hmac
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
 import jwt
@@ -164,7 +164,7 @@ def ensure_patient_access(session: Session, *, current_user: AuthenticatedUser, 
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found.")
 
 
-def patient_access_clause(current_user: AuthenticatedUser, doctor_id: UUID | None):
+def patient_access_clause(current_user: AuthenticatedUser, doctor_id: UUID | None) -> Any:
     """SQLAlchemy boolean expression limiting Patient rows to the caller's care scope."""
     if current_user.role == UserRole.ADMIN:
         return True

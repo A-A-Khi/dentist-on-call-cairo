@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
+from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
@@ -19,7 +20,7 @@ from app.services.revenue_split import clinic_today
 INVESTOR_POOL_PERCENT = 15
 
 # Seeded season-2026 partners (capital is not operating revenue).
-DEFAULT_INVESTOR_SEEDS: tuple[dict, ...] = (
+DEFAULT_INVESTOR_SEEDS: tuple[dict[str, Any], ...] = (
     {
         "key": "marwan",
         "name_en": "Marwan Elbakry",
@@ -112,12 +113,12 @@ def allocate_investor_pool(
     investors: Sequence[tuple[Investor, Sequence[InvestorEventInput]]],
     as_of: date | None = None,
     pool_percent: int = INVESTOR_POOL_PERCENT,
-) -> dict:
+) -> dict[str, Any]:
     """Split max(0, net) * pool% by capital-days; remainder by largest fractional parts."""
     as_of = as_of or clinic_today()
     pool = max(0, int(net_clinic_profit_egp)) * max(0, int(pool_percent)) // 100
 
-    rows: list[dict] = []
+    rows: list[dict[str, Any]] = []
     for investor, events in investors:
         capital_egp, capital_days = capital_days_for_events(events, as_of=as_of)
         paid_egp = sum(
@@ -200,7 +201,7 @@ def _payload(
     pool_percent: int,
     pool_egp: int,
     allocations: Sequence[InvestorAllocation],
-) -> dict:
+) -> dict[str, Any]:
     return {
         "asOf": as_of.isoformat(),
         "poolPercent": pool_percent,
@@ -262,7 +263,7 @@ def compute_investor_profit_payload(
     organization_id: UUID,
     net_clinic_profit_egp: int,
     as_of: date | None = None,
-) -> dict:
+) -> dict[str, Any]:
     rows = load_investor_event_inputs(session, organization_id)
     return allocate_investor_pool(
         net_clinic_profit_egp=net_clinic_profit_egp,

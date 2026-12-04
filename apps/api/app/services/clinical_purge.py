@@ -218,7 +218,7 @@ def purge_all_operational_data(session: Session) -> dict[str, int | str]:
         AuthLoginAttempt,
     ):
         result = session.execute(delete(model))
-        counts[model.__tablename__] = int(result.rowcount or 0)
+        counts[model.__tablename__] = int(getattr(result, "rowcount", 0) or 0)
 
     session.flush()
     return counts

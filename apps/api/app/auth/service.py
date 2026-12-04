@@ -28,7 +28,7 @@ def hash_identifier(value: str) -> str:
 def login_is_rate_limited(session: Session, *, email: str, ip_address: str) -> bool:
     settings = get_settings()
     cutoff = datetime.now(UTC) - timedelta(minutes=settings.login_rate_limit_minutes)
-    attempts: Select[tuple[AuthLoginAttempt]] = select(AuthLoginAttempt).where(
+    attempts = select(AuthLoginAttempt).where(
         AuthLoginAttempt.email_hash == hash_identifier(email),
         AuthLoginAttempt.ip_hash == hash_identifier(ip_address),
         AuthLoginAttempt.succeeded.is_(False),

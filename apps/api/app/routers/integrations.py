@@ -394,7 +394,7 @@ def _normalize_visit_money(payload: DoctorVisitSyncRequest) -> tuple[int, int, i
     if case_cost_egp == 0:
         case_cost_note = None
 
-    procedures = [
+    procedures: list[dict[str, Any]] = [
         {"name": p.name.strip(), "cost_egp": int(p.cost_egp)}
         for p in (payload.visit.procedures or [])
         if (p.name or "").strip()
@@ -434,17 +434,17 @@ def _replace_visit_procedures(
     existing_procs = session.scalars(
         select(VisitProcedure).where(VisitProcedure.visit_id == visit.id)
     ).all()
-    for proc in existing_procs:
-        session.delete(proc)
+    for existing in existing_procs:
+        session.delete(existing)
     session.flush()
-    for proc in procedures:
+    for row in procedures:
         session.add(
             VisitProcedure(
                 id=uuid4(),
                 organization_id=organization_id,
                 visit_id=visit.id,
-                procedure_name=proc["name"][:160],
-                cost_minor=max(0, int(proc["cost_egp"])) * 100,
+                procedure_name=str(row["name"])[:160],
+                cost_minor=max(0, int(row["cost_egp"])) * 100,
                 currency_code="EGP",
                 status=ProcedureStatus.COMPLETED,
                 performed_at=performed_at,

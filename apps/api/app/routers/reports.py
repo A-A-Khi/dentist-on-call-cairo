@@ -298,9 +298,8 @@ def reports_analytics(
     ) or 0
 
     # Top procedures in period (aligned with visit filters)
-    if not visit_ids:
-        proc_rows = []
-    else:
+    proc_rows: list[Any] = []
+    if visit_ids:
         proc_query = (
             select(
                 VisitProcedure.procedure_name,
@@ -315,8 +314,8 @@ def reports_analytics(
             .order_by(func.coalesce(func.sum(VisitProcedure.cost_minor), 0).desc())
             .limit(20)
         )
-        proc_rows = session.execute(proc_query).all()
-    proc_revenue_total = sum(_egp(int(cost or 0)) for _, _, cost in proc_rows) or 0
+        proc_rows = list(session.execute(proc_query).all())
+    proc_revenue_total = sum((_egp(int(cost or 0)) for _, _, cost in proc_rows), 0)
     top_procedures = [
         {
             "name": name,
