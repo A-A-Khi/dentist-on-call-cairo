@@ -10,7 +10,7 @@ type BrandLogoProps = {
 
 /**
  * Official Dentist On Call mark.
- * Simple square frame + logo centered with object-contain.
+ * Square frame + full logo centered (no crop).
  */
 export function BrandLogo({ variant = "nav", className = "", priority = false }: BrandLogoProps) {
   const isLogin = variant === "login";
@@ -24,11 +24,11 @@ export function BrandLogo({ variant = "nav", className = "", priority = false }:
       }
     >
       <Image
-        src={isLogin ? "/brand/logo.png" : "/brand/mark.png"}
+        src="/brand/logo.png"
         alt="Dentist On Call"
         fill
         priority={priority}
-        className="object-contain p-1.5"
+        className="object-contain p-2"
         sizes={isLogin ? "192px" : "44px"}
       />
     </span>
