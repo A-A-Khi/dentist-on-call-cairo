@@ -108,6 +108,62 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
                     """
                 )
             )
+            conn.execute(
+                text(
+                    """
+                    DO $$ BEGIN
+                      CREATE TYPE investor_event_kind AS ENUM (
+                        'CONTRIBUTION', 'WITHDRAWAL', 'PAYOUT'
+                      );
+                    EXCEPTION WHEN duplicate_object THEN NULL;
+                    END $$
+                    """
+                )
+            )
+            conn.execute(
+                text(
+                    """
+                    CREATE TABLE IF NOT EXISTS investors (
+                      id uuid PRIMARY KEY,
+                      organization_id uuid NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT,
+                      key varchar(64) NOT NULL,
+                      name_en varchar(160) NOT NULL,
+                      name_ar varchar(160),
+                      is_active boolean NOT NULL DEFAULT true,
+                      created_at timestamptz NOT NULL DEFAULT now(),
+                      updated_at timestamptz NOT NULL DEFAULT now(),
+                      CONSTRAINT uq_investors_organization_key UNIQUE (organization_id, key)
+                    )
+                    """
+                )
+            )
+            conn.execute(
+                text(
+                    """
+                    CREATE TABLE IF NOT EXISTS investor_events (
+                      id uuid PRIMARY KEY,
+                      organization_id uuid NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT,
+                      investor_id uuid NOT NULL REFERENCES investors(id) ON DELETE RESTRICT,
+                      kind investor_event_kind NOT NULL,
+                      amount_minor bigint NOT NULL,
+                      currency_code varchar(3) NOT NULL DEFAULT 'EGP',
+                      effective_on date NOT NULL,
+                      note text,
+                      created_by_user_id uuid REFERENCES users(id) ON DELETE SET NULL,
+                      created_at timestamptz NOT NULL DEFAULT now(),
+                      updated_at timestamptz NOT NULL DEFAULT now()
+                    )
+                    """
+                )
+            )
+            conn.execute(
+                text(
+                    """
+                    CREATE INDEX IF NOT EXISTS ix_investor_events_org_investor_date
+                      ON investor_events (organization_id, investor_id, effective_on)
+                    """
+                )
+            )
     except Exception as exc:
         log.warning("Schema forward-compat patch skipped: %s", exc)
 
@@ -122,6 +178,18 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
                 log.info("Progressive doctor-share backfill touched %s doctor-month(s)", months)
     except Exception as exc:
         log.warning("Progressive doctor-share backfill skipped: %s", exc)
+
+    try:
+        from app.database.session import SessionLocal
+        from app.services.investor_profit import ensure_default_investors_for_all_orgs
+
+        with SessionLocal() as session:
+            created = ensure_default_investors_for_all_orgs(session)
+            session.commit()
+            if created:
+                log.info("Investor capital seed created %s row(s)", created)
+    except Exception as exc:
+        log.warning("Investor capital seed skipped: %s", exc)
 
     if settings.app_env == "development":
         try:

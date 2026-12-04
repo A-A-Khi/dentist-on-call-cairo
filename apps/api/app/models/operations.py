@@ -19,7 +19,13 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base
 from app.database.mixins import OrganizationScopedMixin, TimestampMixin, UUIDPrimaryKeyMixin
-from app.models.enums import AttachmentKind, AttachmentStatus, TransactionStatus, TransactionType
+from app.models.enums import (
+    AttachmentKind,
+    AttachmentStatus,
+    InvestorEventKind,
+    TransactionStatus,
+    TransactionType,
+)
 
 if TYPE_CHECKING:
     pass
@@ -122,3 +128,35 @@ class FinancialTransaction(UUIDPrimaryKeyMixin, OrganizationScopedMixin, Timesta
     )
     created_by_user_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"))
     voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Investor(UUIDPrimaryKeyMixin, OrganizationScopedMixin, TimestampMixin, Base):
+    """Equity partner tracked outside operating P&L (capital is not revenue)."""
+
+    __tablename__ = "investors"
+    __table_args__ = (UniqueConstraint("organization_id", "key", name="uq_investors_organization_key"),)
+
+    key: Mapped[str] = mapped_column(String(64), nullable=False)
+    name_en: Mapped[str] = mapped_column(String(160), nullable=False)
+    name_ar: Mapped[str | None] = mapped_column(String(160))
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+
+class InvestorEvent(UUIDPrimaryKeyMixin, OrganizationScopedMixin, TimestampMixin, Base):
+    """Dated capital / payout events for investor profit allocation."""
+
+    __tablename__ = "investor_events"
+
+    investor_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("investors.id", ondelete="RESTRICT"), nullable=False
+    )
+    kind: Mapped[InvestorEventKind] = mapped_column(
+        Enum(InvestorEventKind, name="investor_event_kind"), nullable=False
+    )
+    amount_minor: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    currency_code: Mapped[str] = mapped_column(String(3), nullable=False, default="EGP")
+    effective_on: Mapped[date] = mapped_column(Date, nullable=False)
+    note: Mapped[str | None] = mapped_column(Text)
+    created_by_user_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )

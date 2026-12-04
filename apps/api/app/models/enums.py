@@ -61,6 +61,12 @@ class TransactionStatus(StrEnum):
     VOIDED = "VOIDED"
 
 
+class InvestorEventKind(StrEnum):
+    CONTRIBUTION = "CONTRIBUTION"
+    WITHDRAWAL = "WITHDRAWAL"
+    PAYOUT = "PAYOUT"
+
+
 class NotificationChannel(StrEnum):
     IN_APP = "IN_APP"
     WEB_PUSH = "WEB_PUSH"

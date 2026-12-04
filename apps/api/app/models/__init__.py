@@ -16,6 +16,8 @@ from app.models.operations import (
     CaseStream,
     FinancialCategory,
     FinancialTransaction,
+    Investor,
+    InvestorEvent,
     ProcedureCatalog,
 )
 from app.models.patients import (
@@ -43,6 +45,8 @@ __all__ = [
     "DoctorProfile",
     "FinancialCategory",
     "FinancialTransaction",
+    "Investor",
+    "InvestorEvent",
     "MedicalHistory",
     "MedicalHistoryFlag",
     "Notification",

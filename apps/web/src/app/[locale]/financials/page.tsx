@@ -28,6 +28,7 @@ import {
   fetchFinancialTransactions,
   fetchOutstandingVisits,
   postFinancialTransaction,
+  postInvestorEvent,
   recordVisitPayment,
   updateFinancialTransaction,
 } from "../../../lib/clinical-api";
@@ -36,6 +37,7 @@ import type {
   FinancialCategory,
   FinancialSummary,
   FinancialTransaction,
+  InvestorProfitRow,
   Visit,
 } from "../../../lib/clinical-data";
 import { getStoredSessionUser } from "../../../lib/session";
@@ -82,6 +84,10 @@ export default function FinancialsPage() {
   const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [isPaying, setIsPaying] = useState(false);
+  const [payoutInvestor, setPayoutInvestor] = useState<InvestorProfitRow | null>(null);
+  const [payoutAmount, setPayoutAmount] = useState("");
+  const [payoutError, setPayoutError] = useState<string | null>(null);
+  const [isPayingOut, setIsPayingOut] = useState(false);
   const [density, setDensity] = useTableDensity("compact");
   const [sort, setSort] = useState<SortState>({ id: "date", dir: "desc" });
 
@@ -437,6 +443,102 @@ export default function FinancialsPage() {
                 <p className="mt-1.5 leading-relaxed">{dict.financials.splitHelp}</p>
               </details>
             </PageSection>
+
+            <PageSection
+              title={dict.financials.investorsTitle}
+              description={dict.financials.investorsHelp}
+              actions={
+                summary?.investorProfit ? (
+                  <span className="font-mono text-xs font-bold text-[var(--gold-primary)]">
+                    {dict.financials.investorsPool}:{" "}
+                    {(summary.investorProfit.poolEGP ?? 0).toLocaleString()} {currency}
+                  </span>
+                ) : undefined
+              }
+            >
+              {!summary?.investorProfit?.investors?.length ? (
+                <p className="text-xs text-secondary">{dict.financials.investorsEmpty}</p>
+              ) : (
+                <div className="space-y-3">
+                  <p className="text-[11px] text-muted">
+                    {dict.financials.investorsAsOf}: {summary.investorProfit.asOf}
+                  </p>
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                    {summary.investorProfit.investors.map((inv) => {
+                      const displayName = isAr
+                        ? inv.nameAr || inv.nameEn
+                        : inv.nameEn;
+                      return (
+                        <div
+                          key={inv.id}
+                          className="rounded-xl border border-[var(--border-subtle)] bg-white/40 p-3 space-y-2"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-sm font-semibold text-primary">
+                              {displayName}
+                            </p>
+                            <Badge variant="gold">
+                              {inv.weightPercent.toLocaleString(undefined, {
+                                maximumFractionDigits: 2,
+                              })}
+                              %
+                            </Badge>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2 text-[11px]">
+                            <div>
+                              <p className="text-muted">{dict.financials.investorsCapital}</p>
+                              <p className="font-mono text-secondary">
+                                {inv.capitalEGP.toLocaleString()} {currency}
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-muted">{dict.financials.investorsWeight}</p>
+                              <p className="font-mono text-secondary">
+                                {inv.capitalDays.toLocaleString()}{" "}
+                                {isAr ? "رأس×يوم" : "cap·days"}
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-muted">{dict.financials.investorsEarned}</p>
+                              <p className="font-mono text-secondary">
+                                {inv.earnedEGP.toLocaleString()} {currency}
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-muted">{dict.financials.investorsPaid}</p>
+                              <p className="font-mono text-secondary">
+                                {inv.paidEGP.toLocaleString()} {currency}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2">
+                            <div>
+                              <p className="text-[11px] text-muted">
+                                {dict.financials.investorsOwed}
+                              </p>
+                              <p className="font-mono text-sm font-bold text-[var(--gold-primary)]">
+                                {inv.owedEGP.toLocaleString()} {currency}
+                              </p>
+                            </div>
+                            <Button
+                              variant="accent"
+                              size="xs"
+                              onClick={() => {
+                                setPayoutError(null);
+                                setPayoutAmount(String(inv.owedEGP || ""));
+                                setPayoutInvestor(inv);
+                              }}
+                            >
+                              {dict.financials.investorsRecordPayout}
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </PageSection>
           </>
         )}
 
@@ -765,6 +867,86 @@ export default function FinancialsPage() {
                 : isAr
                   ? "ترحيل إلى الدفتر"
                   : "Post to Ledger"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={payoutInvestor !== null}
+        onClose={() => {
+          if (isPayingOut) return;
+          setPayoutInvestor(null);
+          setPayoutError(null);
+        }}
+        title={dict.financials.investorsRecordPayout}
+        description={
+          payoutInvestor
+            ? `${isAr ? payoutInvestor.nameAr || payoutInvestor.nameEn : payoutInvestor.nameEn} · ${dict.financials.investorsOwed}: ${payoutInvestor.owedEGP.toLocaleString()} ${currency}`
+            : undefined
+        }
+      >
+        <form
+          className="space-y-4 text-xs"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!payoutInvestor) return;
+            setPayoutError(null);
+            const amount = parseInt(payoutAmount || "0", 10);
+            if (!(amount > 0)) {
+              setPayoutError(dict.financials.investorsPayoutError);
+              return;
+            }
+            setIsPayingOut(true);
+            try {
+              const today = new Date().toISOString().slice(0, 10);
+              const created = await postInvestorEvent({
+                investorId: payoutInvestor.id,
+                kind: "PAYOUT",
+                amountEGP: amount,
+                effectiveOn: today,
+                note: isAr ? "صرف أرباح مستثمر" : "Investor profit payout",
+              });
+              if (!created) {
+                setPayoutError(dict.financials.investorsPayoutError);
+                return;
+              }
+              await loadData();
+              setPayoutInvestor(null);
+              setPayoutAmount("");
+            } finally {
+              setIsPayingOut(false);
+            }
+          }}
+        >
+          <Input
+            label={dict.financials.investorsPayoutAmount}
+            type="number"
+            min={1}
+            value={payoutAmount}
+            onChange={(e) => setPayoutAmount(e.target.value)}
+            required
+          />
+          {payoutError && (
+            <div className="rounded-xl border border-rose-500/40 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+              {payoutError}
+            </div>
+          )}
+          <div className="flex items-center justify-end gap-2 pt-3 border-t glass-divider/60">
+            <Button
+              variant="outline"
+              size="sm"
+              type="button"
+              disabled={isPayingOut}
+              onClick={() => {
+                setPayoutInvestor(null);
+                setPayoutError(null);
+              }}
+            >
+              {dict.patientNew.cancelButton}
+            </Button>
+            <Button variant="primary" size="sm" type="submit" disabled={isPayingOut}>
+              {dict.financials.investorsPayoutConfirm}
             </Button>
           </div>
         </form>

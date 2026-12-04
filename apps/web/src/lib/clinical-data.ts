@@ -145,6 +145,30 @@ export interface FinancialCategory {
   isActive: boolean;
 }
 
+export interface InvestorProfitRow {
+  id: string;
+  key: string;
+  nameEn: string;
+  nameAr?: string | null;
+  capitalEGP: number;
+  capitalDays: number;
+  weightPercent: number;
+  earnedEGP: number;
+  paidEGP: number;
+  owedEGP: number;
+}
+
+export interface InvestorProfitSummary {
+  asOf: string;
+  poolPercent: number;
+  poolEGP: number;
+  method: string;
+  investors: InvestorProfitRow[];
+  totalOwedEGP: number;
+  totalEarnedEGP: number;
+  totalPaidEGP: number;
+}
+
 export interface FinancialSummary {
   grossCollectedEGP: number;
   caseCostsEGP?: number;
@@ -158,6 +182,7 @@ export interface FinancialSummary {
   netClinicProfitEGP: number;
   paidVisitCount: number;
   avgCaseEGP: number;
+  investorProfit?: InvestorProfitSummary | null;
 }
 
 export interface CaseStream {

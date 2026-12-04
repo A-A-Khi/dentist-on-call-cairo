@@ -8,10 +8,14 @@ from sqlalchemy import select
 
 from app.auth.dependencies import CurrentUser, DatabaseSession, require_csrf, require_roles
 from app.models.audit import AuditLog
-from app.models.enums import TransactionStatus, TransactionType, UserRole
+from app.models.enums import InvestorEventKind, TransactionStatus, TransactionType, UserRole
 from app.models.identity import DoctorProfile, User
-from app.models.operations import FinancialCategory, FinancialTransaction
+from app.models.operations import FinancialCategory, FinancialTransaction, Investor, InvestorEvent
 from app.models.patients import Patient, Visit
+from app.services.investor_profit import (
+    compute_investor_profit_payload,
+    ensure_default_investors,
+)
 from app.services.revenue_split import compute_share_amounts_for_orm_visits, split_basis_egp
 
 router = APIRouter(prefix="/financials", tags=["financials"])
@@ -45,6 +49,46 @@ class TransactionUpdateRequest(BaseModel):
     amount_egp: int | None = Field(None, gt=0)
     description: str | None = None
     effective_on: date | None = None
+
+
+class InvestorEventCreateRequest(BaseModel):
+    investor_id: UUID
+    kind: str = Field(..., description="CONTRIBUTION, WITHDRAWAL, or PAYOUT")
+    amount_egp: int = Field(..., gt=0)
+    effective_on: date
+    note: str | None = Field(None, max_length=500)
+
+
+def _parse_investor_event_kind(raw: str) -> InvestorEventKind:
+    normalized = raw.strip().upper()
+    try:
+        return InvestorEventKind(normalized)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="kind must be CONTRIBUTION, WITHDRAWAL, or PAYOUT.",
+        ) from exc
+
+
+def _investor_payload(investor: Investor) -> dict[str, Any]:
+    return {
+        "id": str(investor.id),
+        "key": investor.key,
+        "nameEn": investor.name_en,
+        "nameAr": investor.name_ar,
+        "isActive": investor.is_active,
+    }
+
+
+def _investor_event_payload(event: InvestorEvent) -> dict[str, Any]:
+    return {
+        "id": str(event.id),
+        "investorId": str(event.investor_id),
+        "kind": event.kind.value,
+        "amountEGP": event.amount_minor // 100,
+        "effectiveOn": event.effective_on.isoformat(),
+        "note": event.note,
+    }
 
 
 def _parse_tx_type(raw: str) -> TransactionType:
@@ -320,6 +364,14 @@ def financial_summary(
     avg_case = round(visit_collected / paid_visit_count) if paid_visit_count else 0
     net_clinic_profit = clinic_share - total_expenses
 
+    if ensure_default_investors(session, current_user.organization_id):
+        session.commit()
+    investor_profit = compute_investor_profit_payload(
+        session,
+        organization_id=current_user.organization_id,
+        net_clinic_profit_egp=net_clinic_profit,
+    )
+
     return {
         "grossCollectedEGP": gross_collected,
         "caseCostsEGP": total_case_costs,
@@ -333,6 +385,7 @@ def financial_summary(
         "netClinicProfitEGP": net_clinic_profit,
         "paidVisitCount": paid_visit_count,
         "avgCaseEGP": avg_case,
+        "investorProfit": investor_profit,
     }
 
 
@@ -571,3 +624,88 @@ def reverse_transaction(
 
     session.commit()
     return {"id": str(orig.id), "status": "VOIDED"}
+
+
+@router.get("/investors", dependencies=[Depends(require_roles(UserRole.ADMIN))])
+def list_investors(
+    current_user: CurrentUser,
+    session: DatabaseSession,
+) -> dict[str, Any]:
+    if ensure_default_investors(session, current_user.organization_id):
+        session.commit()
+    investors = session.scalars(
+        select(Investor)
+        .where(
+            Investor.organization_id == current_user.organization_id,
+            Investor.is_active.is_(True),
+        )
+        .order_by(Investor.name_en)
+    ).all()
+    events = session.scalars(
+        select(InvestorEvent)
+        .where(InvestorEvent.organization_id == current_user.organization_id)
+        .order_by(InvestorEvent.effective_on.desc(), InvestorEvent.created_at.desc())
+    ).all()
+    return {
+        "investors": [_investor_payload(i) for i in investors],
+        "events": [_investor_event_payload(e) for e in events],
+    }
+
+
+@router.post(
+    "/investors/events",
+    dependencies=[Depends(require_csrf), Depends(require_roles(UserRole.ADMIN))],
+    status_code=status.HTTP_201_CREATED,
+)
+def create_investor_event(
+    payload: InvestorEventCreateRequest,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+) -> dict[str, Any]:
+    investor = session.get(Investor, payload.investor_id)
+    if (
+        investor is None
+        or investor.organization_id != current_user.organization_id
+        or not investor.is_active
+    ):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Investor not found.")
+
+    kind = _parse_investor_event_kind(payload.kind)
+    event_id = uuid4()
+    event = InvestorEvent(
+        id=event_id,
+        organization_id=current_user.organization_id,
+        investor_id=investor.id,
+        kind=kind,
+        amount_minor=payload.amount_egp * 100,
+        currency_code="EGP",
+        effective_on=payload.effective_on,
+        note=(payload.note or "").strip() or None,
+        created_by_user_id=current_user.user_id,
+    )
+    session.add(event)
+    session.add(
+        AuditLog(
+            id=uuid4(),
+            organization_id=current_user.organization_id,
+            actor_user_id=current_user.user_id,
+            actor_role=current_user.role.value,
+            action="INVESTOR_EVENT_CREATED",
+            target_type="investor_events",
+            target_id=event_id,
+            description=(
+                f"{kind.value} {payload.amount_egp} EGP for investor {investor.key} "
+                f"on {payload.effective_on.isoformat()}"
+            ),
+            occurred_at=datetime.now(UTC),
+            metadata_json={
+                "investor_id": str(investor.id),
+                "kind": kind.value,
+                "amount_egp": payload.amount_egp,
+                "effective_on": payload.effective_on.isoformat(),
+            },
+        )
+    )
+    session.commit()
+    session.refresh(event)
+    return _investor_event_payload(event)

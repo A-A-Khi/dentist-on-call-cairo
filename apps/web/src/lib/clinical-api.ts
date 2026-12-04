@@ -1085,6 +1085,29 @@ export async function fetchFinancialSummary(): Promise<FinancialSummary | null> 
   }
 }
 
+export async function postInvestorEvent(input: {
+  investorId: string;
+  kind: "CONTRIBUTION" | "WITHDRAWAL" | "PAYOUT";
+  amountEGP: number;
+  effectiveOn: string;
+  note?: string;
+}): Promise<{ id: string } | null> {
+  try {
+    return await apiClient<{ id: string }>("/financials/investors/events", {
+      method: "POST",
+      body: JSON.stringify({
+        investor_id: input.investorId,
+        kind: input.kind,
+        amount_egp: input.amountEGP,
+        effective_on: input.effectiveOn,
+        note: input.note ?? null,
+      }),
+    });
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchDashboardOverview(): Promise<DashboardOverview | null> {
   try {
     return await apiClient<DashboardOverview>("/dashboard/overview");
