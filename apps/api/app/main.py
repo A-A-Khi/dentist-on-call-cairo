@@ -6,9 +6,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
 from app.core.config import get_settings
+from app.routers.admin import router as admin_router
 from app.routers.appointments import router as appointments_router
 from app.routers.audit import router as audit_router
-from app.routers.admin import router as admin_router
 from app.routers.auth import router as auth_router
 from app.routers.case_streams import router as case_streams_router
 from app.routers.dashboard import router as dashboard_router
@@ -193,9 +193,9 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
     if settings.app_env == "development":
         try:
-            import app.models  # noqa: F401
             from sqlalchemy import text
 
+            import app.models  # noqa: F401
             from app.database.base import Base
             from app.database.seed import seed_database
             from app.database.session import engine

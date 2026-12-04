@@ -36,7 +36,10 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
-ignore = ["E501"] # SQL migration statements are deliberately kept readable as SQL blocks.
+ignore = [
+  "E501", # SQL migration statements are deliberately kept readable as SQL blocks.
+  "B008", # FastAPI Depends/Query/Header defaults are intentional.
+]
 
 [tool.mypy]
 python_version = "3.12"

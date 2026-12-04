@@ -16,7 +16,13 @@ from app.auth.dependencies import (
     current_doctor_profile_id,
     patient_access_clause,
 )
-from app.models.enums import AppointmentStatus, TransactionStatus, TransactionType, UserRole, VisitStatus
+from app.models.enums import (
+    AppointmentStatus,
+    TransactionStatus,
+    TransactionType,
+    UserRole,
+    VisitStatus,
+)
 from app.models.identity import DoctorProfile, User
 from app.models.operations import FinancialTransaction
 from app.models.patients import Patient, Visit

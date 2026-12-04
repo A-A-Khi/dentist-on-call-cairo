@@ -11,8 +11,9 @@ Backfills visit share snapshots for cases on/after 2026-11-11.
 
 from __future__ import annotations
 
-from alembic import op
 from sqlalchemy.orm import Session
+
+from alembic import op
 
 revision = "20261125_0010"
 down_revision = "20261123_0009"

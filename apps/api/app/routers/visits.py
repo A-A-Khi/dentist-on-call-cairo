@@ -472,23 +472,26 @@ def create_visit(
         "org": visit.org_share_percent,
     }
 
-    if linked_appointment is not None and visit_status_enum == VisitStatus.COMPLETED:
-        if linked_appointment.status != AppointmentStatus.COMPLETED:
-            old_status = linked_appointment.status
-            linked_appointment.status = AppointmentStatus.COMPLETED
-            linked_appointment.completed_at = datetime.now(UTC)
-            session.add(
-                AppointmentStatusEvent(
-                    id=uuid4(),
-                    organization_id=current_user.organization_id,
-                    appointment_id=linked_appointment.id,
-                    from_status=old_status,
-                    to_status=AppointmentStatus.COMPLETED,
-                    changed_by_user_id=current_user.user_id,
-                    reason="Visit recorded from calendar",
-                    occurred_at=datetime.now(UTC),
-                )
+    if (
+        linked_appointment is not None
+        and visit_status_enum == VisitStatus.COMPLETED
+        and linked_appointment.status != AppointmentStatus.COMPLETED
+    ):
+        old_status = linked_appointment.status
+        linked_appointment.status = AppointmentStatus.COMPLETED
+        linked_appointment.completed_at = datetime.now(UTC)
+        session.add(
+            AppointmentStatusEvent(
+                id=uuid4(),
+                organization_id=current_user.organization_id,
+                appointment_id=linked_appointment.id,
+                from_status=old_status,
+                to_status=AppointmentStatus.COMPLETED,
+                changed_by_user_id=current_user.user_id,
+                reason="Visit recorded from calendar",
+                occurred_at=datetime.now(UTC),
             )
+        )
 
     for p in payload.procedures:
         cost_minor = max(p.cost_egp, 0) * 100

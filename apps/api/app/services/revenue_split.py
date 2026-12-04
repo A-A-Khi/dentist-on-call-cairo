@@ -14,9 +14,10 @@ Visits before the policy date keep the legacy fixed 35% doctor share.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time
-from typing import Any, Sequence
+from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 

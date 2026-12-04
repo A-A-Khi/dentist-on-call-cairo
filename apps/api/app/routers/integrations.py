@@ -27,7 +27,13 @@ from app.models.enums import (
 )
 from app.models.identity import DoctorProfile, Organization, User
 from app.models.operations import FinancialCategory, FinancialTransaction
-from app.models.patients import MedicalHistory, Patient, PatientCareAssignment, Visit, VisitProcedure
+from app.models.patients import (
+    MedicalHistory,
+    Patient,
+    PatientCareAssignment,
+    Visit,
+    VisitProcedure,
+)
 from app.models.scheduling import Appointment, AppointmentStatusEvent
 from app.services.revenue_split import persist_doctor_month_shares, visit_share_snapshot
 

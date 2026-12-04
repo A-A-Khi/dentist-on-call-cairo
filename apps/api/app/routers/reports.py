@@ -329,7 +329,7 @@ def reports_analytics(
 
     visit_total = totals["visits"] or 0
     sources_out: list[dict[str, Any]] = []
-    for key, bucket in by_source.items():
+    for _key, bucket in by_source.items():
         patient_count = len(bucket.pop("patientIds"))
         sources_out.append(
             {
