@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { AppShell } from "../../../components/layout/AppShell";
 import { PageHeader } from "../../../components/layout/PageHeader";
 import { PageSection } from "../../../components/layout/PageSection";
@@ -55,7 +55,6 @@ function visitMoney(v: Visit) {
 export default function FinancialsPage() {
   const params = useParams();
   const router = useRouter();
-  const searchParams = useSearchParams();
   const locale = (params?.locale as string) || "en";
   const dict = getDictionarySync(locale);
   const isAr = locale === "ar";
@@ -110,10 +109,12 @@ export default function FinancialsPage() {
   }, []);
 
   useEffect(() => {
-    if (searchParams?.get("post") !== "1") return;
+    if (typeof window === "undefined") return;
+    const post = new URLSearchParams(window.location.search).get("post");
+    if (post !== "1") return;
     openPostTransaction();
     router.replace(`/${locale}/financials`, { scroll: false });
-  }, [searchParams, locale, router]);
+  }, [locale, router]);
 
   const filteredCategories = useMemo(
     () => categories.filter((c) => c.transactionType === txType && c.isActive),
