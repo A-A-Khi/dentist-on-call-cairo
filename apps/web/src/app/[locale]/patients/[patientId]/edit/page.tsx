@@ -281,7 +281,7 @@ export default function EditPatientPage() {
                   <button
                     type="button"
                     onClick={() => setHasAllergies(!hasAllergies)}
-                    className={`text-xs font-semibold ${hasAllergies ? "text-rose-400" : "text-muted"}`}
+                    className={`text-xs font-semibold ${hasAllergies ? "text-rose-700" : "text-muted"}`}
                   >
                     {hasAllergies
                       ? isAr
@@ -302,7 +302,7 @@ export default function EditPatientPage() {
                   <button
                     type="button"
                     onClick={() => setHasSystemicConditions(!hasSystemicConditions)}
-                    className={`text-xs font-semibold ${hasSystemicConditions ? "text-amber-400" : "text-muted"}`}
+                    className={`text-xs font-semibold ${hasSystemicConditions ? "text-gold" : "text-muted"}`}
                   >
                     {hasSystemicConditions
                       ? isAr
@@ -405,7 +405,7 @@ export default function EditPatientPage() {
             />
           </div>
 
-          {error && <p className="text-xs text-rose-600">{error}</p>}
+          {error && <p className="text-xs text-rose-700">{error}</p>}
 
           <div className="flex items-center justify-end gap-3 pt-2">
             <ButtonLink href={`/${locale}/patients/${patient.code}`} variant="secondary" size="md">

@@ -57,6 +57,23 @@ function toTimeInputValue(displayTime: string): string {
   return `${String(hours).padStart(2, "0")}:${minutes}`;
 }
 
+/** Black/gold neutrals; rose only for cancelled. */
+function statusBadgeVariant(status: string): "gold" | "green" | "neutral" | "rose" {
+  switch (status.toUpperCase()) {
+    case "CONFIRMED":
+      return "green";
+    case "PENDING":
+      return "gold";
+    case "CANCELLED":
+      return "rose";
+    default:
+      return "neutral";
+  }
+}
+
+const filterFieldClass =
+  "glass-input rounded-lg px-3.5 py-2 text-xs text-primary placeholder:text-muted focus:outline-none";
+
 export default function ReservationsPage() {
   const params = useParams();
   const locale = (params?.locale as string) || "en";
@@ -180,15 +197,29 @@ export default function ReservationsPage() {
     const closed = status === "CANCELLED" || status === "COMPLETED" || status === "NO_SHOW";
     const busy = busyId === r.id;
     const items: TableActionItem[] = [];
+    const needsConfirm = isAdmin && !closed && status === "PENDING";
+
+    // One primary action goes first (gold): Confirm for pending bookings,
+    // otherwise Start visit. Everything else is secondary (kebab / sheet).
+    const visitItem: TableActionItem = {
+      id: "visit",
+      label: isAr ? "بدء الزيارة" : "Start visit",
+      tone: needsConfirm ? "default" : "accent",
+      href: `/${locale}/patients/${r.patientCode}/visit/new?appointmentId=${encodeURIComponent(r.id)}&chiefComplaint=${encodeURIComponent(r.chiefComplaint || r.procedure)}&returnTo=calendar`,
+    };
+
+    if (!closed && !needsConfirm) items.push(visitItem);
 
     if (isAdmin && !closed) {
-      if (status === "PENDING") {
+      if (needsConfirm) {
         items.push({
           id: "confirm",
           label: actions.confirm,
           disabled: busy,
+          tone: "accent",
           onClick: () => void changeStatus(r, "CONFIRMED"),
         });
+        items.push(visitItem);
       }
       items.push(
         {
@@ -241,14 +272,6 @@ export default function ReservationsPage() {
           onClick: () => void removeReservation(r),
         }
       );
-    }
-    if (!closed) {
-      items.push({
-        id: "visit",
-        label: isAr ? "بدء الزيارة" : "Start visit",
-        tone: "accent",
-        href: `/${locale}/patients/${r.patientCode}/visit/new?appointmentId=${encodeURIComponent(r.id)}&chiefComplaint=${encodeURIComponent(r.chiefComplaint || r.procedure)}&returnTo=calendar`,
-      });
     }
     return items;
   };
@@ -366,7 +389,7 @@ export default function ReservationsPage() {
       truncate: false,
       cell: (r) =>
         r.status ? (
-          <Badge variant={r.status.toUpperCase() === "CONFIRMED" ? "green" : "gold"} size="sm">
+          <Badge variant={statusBadgeVariant(r.status)} size="sm">
             {r.status}
           </Badge>
         ) : (
@@ -379,7 +402,7 @@ export default function ReservationsPage() {
       actions: true,
       cardRole: "actions",
       truncate: false,
-      cell: (r) => <TableActions items={actionItems(r)} />,
+      cell: (r) => <TableActions items={actionItems(r)} inlineLimit={1} />,
     },
   ];
 
@@ -406,13 +429,13 @@ export default function ReservationsPage() {
                 ? "البحث بالاسم، كود المريض، أو الإجراء..."
                 : "Search reservations by patient, code, or procedure..."
             }
-            className="glass-input w-full min-w-[12rem] flex-1 rounded-lg px-3.5 py-2 text-xs text-primary placeholder:text-muted"
+            className={`${filterFieldClass} w-full min-w-[12rem] flex-1`}
           />
 
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="glass-input w-full sm:w-44 rounded-lg px-3 py-2 text-xs text-primary"
+            className={`${filterFieldClass} w-full sm:w-44`}
           >
             <option value="ALL">
               {dict.reservations.filterStatus}: {isAr ? "الكل" : "All"}
@@ -491,7 +514,7 @@ export default function ReservationsPage() {
               <select
                 name="duration"
                 defaultValue={String(editing.durationMinutes)}
-                className="w-full glass rounded-xl px-3.5 py-2 text-xs text-primary focus:border-[#caa95a] focus:outline-none"
+                className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm text-primary focus:outline-none"
               >
                 <option value="30">30</option>
                 <option value="45">45</option>
@@ -514,7 +537,7 @@ export default function ReservationsPage() {
               label={isAr ? "الموقع" : "Location"}
               defaultValue={editing.location}
             />
-            <div className="flex justify-end gap-2 pt-2 border-t glass-divider/60">
+            <div className="flex justify-end gap-2 border-t border-black/10 pt-3">
               <Button variant="outline" size="sm" type="button" onClick={() => setEditing(null)}>
                 {dict.patientProfile.cancel}
               </Button>

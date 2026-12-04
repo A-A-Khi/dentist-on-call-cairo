@@ -129,7 +129,7 @@ export default function SettingsPage() {
         <Tabs items={tabs} activeTab={activeTab} onChange={setActiveTab} />
 
         {savedSuccess && (
-          <div className="rounded-xl border border-emerald-500/40 bg-emerald-50 p-3 text-xs text-emerald-700">
+          <div className="rounded-xl border border-[#caa95a]/40 bg-[#caa95a]/10 p-3 text-xs text-gold-light">
             ✓ {isAr ? "تم حفظ التفضيلات بنجاح." : "Preferences updated successfully."}
           </div>
         )}
@@ -187,7 +187,7 @@ export default function SettingsPage() {
                   {isAr ? "الفئات الحالية" : "Current Categories"}
                 </h4>
               </div>
-              <ul className="divide-y divide-slate-200">
+              <ul className="divide-y divide-black/10">
                 {categories.length === 0 ? (
                   <li className="p-4 text-xs text-muted">{isAr ? "لا توجد فئات بعد." : "No categories yet."}</li>
                 ) : (
@@ -267,7 +267,7 @@ export default function SettingsPage() {
                   {isAr ? "قنوات الحالات الحالية" : "Current Case Streams"}
                 </h4>
               </div>
-              <ul className="divide-y divide-slate-200">
+              <ul className="divide-y divide-black/10">
                 {streams.length === 0 ? (
                   <li className="p-4 text-xs text-muted">{isAr ? "لا توجد قنوات بعد." : "No case streams yet."}</li>
                 ) : (
@@ -380,7 +380,7 @@ export default function SettingsPage() {
                 <h3 className="text-sm font-semibold text-primary">{dict.settings.tabs.notifications}</h3>
                 <div className="space-y-3 text-xs">
                   <label className="flex items-center gap-3 cursor-pointer">
-                    <input type="checkbox" defaultChecked className="rounded border-slate-200 text-gold focus:ring-[#caa95a]" />
+                    <input type="checkbox" defaultChecked className="rounded border-black/10 text-gold focus:ring-[#caa95a]" />
                     <span className="text-primary">
                       {isAr
                         ? "تنبيه بالموعد قبل 30 دقيقة من وقت الكرسي"
@@ -388,13 +388,13 @@ export default function SettingsPage() {
                     </span>
                   </label>
                   <label className="flex items-center gap-3 cursor-pointer">
-                    <input type="checkbox" defaultChecked className="rounded border-slate-200 text-gold focus:ring-[#caa95a]" />
+                    <input type="checkbox" defaultChecked className="rounded border-black/10 text-gold focus:ring-[#caa95a]" />
                     <span className="text-primary">
                       {isAr ? "إشعار وصول مريض طوارئ" : "Emergency triage patient arrival notification"}
                     </span>
                   </label>
                   <label className="flex items-center gap-3 cursor-pointer">
-                    <input type="checkbox" defaultChecked className="rounded border-slate-200 text-gold focus:ring-[#caa95a]" />
+                    <input type="checkbox" defaultChecked className="rounded border-black/10 text-gold focus:ring-[#caa95a]" />
                     <span className="text-primary">
                       {isAr
                         ? "ملخص التسوية المالية اليومية الساعة 9 مساءً"

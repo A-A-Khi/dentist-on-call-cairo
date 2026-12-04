@@ -5,5 +5,11 @@ import nextTypeScript from "eslint-config-next/typescript";
 export default defineConfig([
   ...nextCoreWebVitals,
   ...nextTypeScript,
+  {
+    rules: {
+      // Intentional client hydration / localStorage sync patterns across the app.
+      "react-hooks/set-state-in-effect": "warn",
+    },
+  },
   globalIgnores([".next/**", "node_modules/**"]),
 ]);

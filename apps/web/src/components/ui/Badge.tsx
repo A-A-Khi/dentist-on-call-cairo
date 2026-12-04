@@ -18,13 +18,13 @@ export function Badge({
   };
 
   const variantStyles = {
-    gold: "bg-amber-50 text-amber-800 border border-amber-200",
+    gold: "bg-[#caa95a]/15 text-[var(--gold-light)] border border-[var(--border-gold)]",
     emerald: "bg-emerald-50 text-emerald-700 border border-emerald-200",
     green: "bg-emerald-50 text-emerald-700 border border-emerald-200",
-    blue: "bg-sky-50 text-sky-700 border border-sky-200",
-    amber: "bg-amber-50 text-amber-700 border border-amber-200",
+    blue: "bg-black/[0.04] text-secondary border border-black/10",
+    amber: "bg-amber-50 text-amber-800 border border-amber-200",
     rose: "bg-rose-50 text-rose-700 border border-rose-200",
-    neutral: "bg-slate-50 text-secondary border border-slate-200",
+    neutral: "bg-[#fafafa] text-secondary border border-black/10",
   };
 
   return (

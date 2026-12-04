@@ -11,9 +11,9 @@ export function Card({
   ...props
 }: CardProps) {
   const variantStyles = {
-    default: "glass-card",
-    elevated: "glass-elevated",
-    "gold-bordered": "glass-card-gold",
+    default: "bg-white border border-[var(--glass-border)] shadow-[var(--glass-shadow)]",
+    elevated: "bg-white border border-[var(--glass-border-strong)] shadow-[var(--glass-shadow-lg)]",
+    "gold-bordered": "bg-white border border-[var(--border-gold)] shadow-[0_4px_20px_rgba(168,132,45,0.08)]",
   };
 
   return (

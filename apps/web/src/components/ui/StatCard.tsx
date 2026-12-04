@@ -13,7 +13,7 @@ const toneValue: Record<NonNullable<StatCardProps["tone"]>, string> = {
   default: "text-primary",
   gold: "text-gold",
   emerald: "text-emerald-700",
-  rose: "text-rose-600",
+  rose: "text-rose-700",
   amber: "text-amber-700",
 };
 

@@ -7,7 +7,7 @@ export interface PageSectionProps {
   children: React.ReactNode;
   className?: string;
   bodyClassName?: string;
-  /** When false, renders a plain section without the glass card chrome. */
+  /** When false, renders a plain section without card chrome. */
   card?: boolean;
 }
 
@@ -54,7 +54,9 @@ export function PageSection({
   }
 
   return (
-    <section className={`page-section glass-card rounded-2xl p-4 sm:p-5 ${className}`}>
+    <section
+      className={`page-section rounded-2xl border border-[var(--glass-border)] bg-white p-4 sm:p-5 shadow-[var(--glass-shadow)] ${className}`}
+    >
       {inner}
     </section>
   );

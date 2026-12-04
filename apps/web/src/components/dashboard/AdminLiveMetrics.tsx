@@ -6,6 +6,7 @@ import type { Dictionary } from "../../i18n/get-dictionary";
 import { PageSection } from "../layout/PageSection";
 import { ButtonLink } from "../ui/Button";
 import { SkeletonCard, SkeletonMetricHero, SkeletonTable } from "../ui/Skeleton";
+import { CountUp } from "../ui/CountUp";
 import { StatCard } from "../ui/StatCard";
 import { fetchDashboardOverview } from "../../lib/clinical-api";
 import type { Appointment, DashboardOverview } from "../../lib/clinical-data";
@@ -19,10 +20,6 @@ function formatEGP(value: number, locale: string) {
   return new Intl.NumberFormat(locale === "ar" ? "ar-EG" : "en-EG", {
     maximumFractionDigits: 0,
   }).format(value);
-}
-
-function formatCount(value: number, locale: string) {
-  return new Intl.NumberFormat(locale === "ar" ? "ar-EG" : "en-EG").format(value);
 }
 
 function monthToDateLabel(locale: string, from?: string, to?: string) {
@@ -74,9 +71,9 @@ function Sparkline({ values, className = "" }: { values: number[]; className?: s
 
 function statusTone(status: string): string {
   const s = status.toUpperCase();
-  if (s === "COMPLETED") return "text-emerald-700 border-emerald-200 bg-emerald-50";
+  if (s === "COMPLETED") return "text-primary border-black/15 bg-black/[0.04]";
   if (s === "CONFIRMED") return "text-[var(--gold-light)] border-[var(--border-gold)] bg-[#caa95a]/10";
-  return "text-amber-800 border-amber-200 bg-amber-50";
+  return "text-[var(--gold-muted)] border-[var(--border-gold)] bg-[#caa95a]/08";
 }
 
 export function AdminLiveMetrics({ locale, dict }: AdminLiveMetricsProps) {
@@ -112,17 +109,19 @@ export function AdminLiveMetrics({ locale, dict }: AdminLiveMetricsProps) {
   const secondary = [
     {
       label: dict.dashboard.stats.totalPatients,
-      value: formatCount(overview?.counts.patients ?? 0, locale),
+      value: <CountUp value={overview?.counts.patients ?? 0} locale={locale} durationMs={900} />,
       meta: isAr ? "ملفات مسجلة" : "Registered files",
     },
     {
       label: dict.dashboard.stats.todayVisits,
-      value: formatCount(overview?.counts.todayAppointments ?? 0, locale),
+      value: (
+        <CountUp value={overview?.counts.todayAppointments ?? 0} locale={locale} durationMs={950} />
+      ),
       meta: isAr ? "مواعيد اليوم" : "On today's board",
     },
     {
       label: dict.dashboard.stats.activeDoctors,
-      value: formatCount(overview?.counts.doctors ?? 0, locale),
+      value: <CountUp value={overview?.counts.doctors ?? 0} locale={locale} durationMs={1000} />,
       meta: isAr ? "في الوردية الحالية" : "On current roster",
     },
   ];
@@ -162,15 +161,27 @@ export function AdminLiveMetrics({ locale, dict }: AdminLiveMetricsProps) {
           <div className="min-w-0 space-y-3">
             <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted">
               {dict.dashboard.stats.monthlyRevenue}
-              <span className="mx-2 text-slate-300">·</span>
+              <span className="mx-2 text-black/20">·</span>
               <span className="normal-case tracking-normal">{periodRange}</span>
             </p>
-            <p className="text-4xl sm:text-5xl font-semibold tracking-tight text-primary tabular-nums leading-none">
-              {formatEGP(clinicProfit, locale)}
-              <span className="ms-2 text-base sm:text-lg font-medium text-secondary">
-                {isAr ? "ج.م" : "EGP"}
-              </span>
-            </p>
+            <CountUp
+              value={Math.abs(clinicProfit)}
+              locale={locale}
+              prefix={clinicProfit < 0 ? "−" : ""}
+              suffix={
+                <span
+                  className={`ms-2 text-base sm:text-lg font-medium ${
+                    clinicProfit >= 0 ? "text-emerald-700/70" : "text-rose-700/70"
+                  }`}
+                >
+                  {isAr ? "ج.م" : "EGP"}
+                </span>
+              }
+              durationMs={1200}
+              className={`inline-block text-4xl sm:text-5xl font-semibold tracking-tight tabular-nums leading-none ${
+                clinicProfit >= 0 ? "text-emerald-700" : "text-rose-700"
+              }`}
+            />
             <p className="text-xs text-secondary">
               {isAr
                 ? `صافي العيادة · ${formatEGP(grossCollected, locale)} ج.م مقبوضات منذ بداية الشهر`
@@ -202,13 +213,13 @@ export function AdminLiveMetrics({ locale, dict }: AdminLiveMetricsProps) {
             <Link
               key={action.href}
               href={action.href}
-              className="group flex flex-1 items-center justify-between gap-3 rounded-xl glass px-4 py-3.5 transition-all hover:border-[#caa95a]/40 hover:shadow-md hover:shadow-[#caa95a]/10"
+              className="group flex flex-1 items-center justify-between gap-3 rounded-xl border border-[var(--glass-border)] bg-white px-4 py-3.5 transition-all hover:border-[#caa95a]/45"
             >
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-primary">{action.title}</p>
                 <p className="text-[11px] text-muted">{action.hint}</p>
               </div>
-              <span className="shrink-0 inline-flex items-center justify-center rounded-lg bg-gradient-to-r from-[#dfbf70] via-[#caa95a] to-[#a8842d] px-3 py-1.5 text-[11px] font-semibold text-on-gold shadow-sm shadow-[#caa95a]/20 transition-transform group-hover:scale-[1.03]">
+              <span className="shrink-0 inline-flex items-center justify-center rounded-lg bg-[#0a0a0a] px-3 py-1.5 text-[11px] font-semibold text-white">
                 {isAr ? "فتح" : "Open"}
               </span>
             </Link>
@@ -237,10 +248,10 @@ export function AdminLiveMetrics({ locale, dict }: AdminLiveMetricsProps) {
                   <th className="py-2.5 font-medium">{dict.dashboard.todaySchedule.status}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-black/[0.06]">
                 {todayAppointments.length > 0 ? (
                   todayAppointments.map((row) => (
-                    <tr key={row.id} className="hover:bg-slate-50/80">
+                    <tr key={row.id} className="hover:bg-black/[0.02]">
                       <td className="py-3 font-medium text-[var(--gold-primary)] tabular-nums">
                         {row.time}
                       </td>
@@ -270,7 +281,7 @@ export function AdminLiveMetrics({ locale, dict }: AdminLiveMetricsProps) {
             </table>
           </div>
 
-          <div className="sm:hidden divide-y divide-slate-100">
+          <div className="sm:hidden divide-y divide-black/[0.06]">
             {todayAppointments.length > 0 ? (
               todayAppointments.map((row) => (
                 <div key={row.id} className="py-3 space-y-1.5">
@@ -309,7 +320,7 @@ export function AdminLiveMetrics({ locale, dict }: AdminLiveMetricsProps) {
             </ButtonLink>
           }
         >
-          <div className="space-y-0 divide-y divide-slate-100">
+          <div className="space-y-0 divide-y divide-black/[0.06]">
             {recentPatients.length > 0 ? (
               recentPatients.map((p) => (
                 <div key={p.id} className="py-3 text-xs space-y-1">

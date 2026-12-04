@@ -229,10 +229,10 @@ export default function PatientProfilePage() {
         ]}
       />
 
-      <div className="glass-card rounded-2xl p-5 sm:p-6 shadow-xl shadow-black/40">
+      <div className="glass-card rounded-2xl p-5 sm:p-6">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div className="flex items-start gap-4">
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#dfbf70] via-[#caa95a] to-[#99782a] text-lg font-bold text-on-gold shadow-md shadow-[#caa95a]/20">
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#caa95a] text-lg font-bold text-on-gold">
               {patient.fullName
                 .split(" ")
                 .filter(Boolean)
@@ -341,7 +341,7 @@ export default function PatientProfilePage() {
 
         {patient.medicalAlerts.length > 0 && (
           <div className="mt-4 flex flex-wrap items-center gap-2 pt-3 border-t glass-divider/60">
-            <span className="text-xs font-bold text-rose-400 flex items-center gap-1">
+            <span className="text-xs font-bold text-rose-700 flex items-center gap-1">
               <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
               </svg>
@@ -443,7 +443,7 @@ export default function PatientProfilePage() {
 
           <PageSection title={t.timelineTitle}>
             {visits.length > 0 ? (
-              <div className="relative ps-6 space-y-6 before:absolute before:start-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200">
+              <div className="relative ps-6 space-y-6 before:absolute before:start-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-black/10">
                 {[...visits]
                   .sort((a, b) => `${b.date} ${b.time}`.localeCompare(`${a.date} ${a.time}`))
                   .map((v) => (
@@ -558,7 +558,7 @@ export default function PatientProfilePage() {
             visits.map((v) => (
               <div
                 key={v.id}
-                className="glass-card rounded-2xl p-5 sm:p-6 space-y-4 shadow-md"
+                className="glass-card rounded-2xl p-5 sm:p-6 space-y-4"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b glass-divider/60 gap-2">
                   <div className="flex items-center gap-3 flex-wrap">
@@ -612,7 +612,7 @@ export default function PatientProfilePage() {
                         </span>
                       ) : null}
                     </div>
-                    <div className="divide-y divide-slate-200 text-xs">
+                    <div className="divide-y divide-black/10 text-xs">
                       {v.procedures.map((p) => (
                         <div key={p.id} className="py-2 flex items-center justify-between">
                           <div>
@@ -625,7 +625,7 @@ export default function PatientProfilePage() {
                             {p.notes && <p className="text-[11px] text-secondary mt-0.5">{p.notes}</p>}
                           </div>
                           {isAdmin && typeof p.costEGP === "number" ? (
-                            <span className="font-mono font-bold text-emerald-600 shrink-0 ms-4">
+                            <span className="font-mono font-bold text-primary shrink-0 ms-4">
                               {p.costEGP.toLocaleString()} {t.currency}
                             </span>
                           ) : null}
@@ -646,7 +646,7 @@ export default function PatientProfilePage() {
                             </div>
                             <div>
                               <span className="text-muted block">{t.amountPaid}</span>
-                              <span className="font-mono font-bold text-emerald-600">
+                              <span className="font-mono font-bold text-primary">
                                 {money.paid.toLocaleString()} {t.currency}
                               </span>
                             </div>
@@ -654,7 +654,7 @@ export default function PatientProfilePage() {
                               <span className="text-muted block">{t.remainingBalance}</span>
                               <span
                                 className={`font-mono font-bold ${
-                                  money.remaining > 0 ? "text-rose-500" : "text-emerald-600"
+                                  money.remaining > 0 ? "text-rose-700" : "text-primary"
                                 }`}
                               >
                                 {money.remaining.toLocaleString()} {t.currency}
@@ -662,13 +662,13 @@ export default function PatientProfilePage() {
                             </div>
                           </div>
                           {money.caseCost > 0 ? (
-                            <div className="grid grid-cols-2 gap-2 text-[11px] rounded-lg border border-rose-200/70 bg-rose-50/60 px-2.5 py-2">
+                            <div className="grid grid-cols-2 gap-2 text-[11px] rounded-lg border border-rose-500/30 bg-rose-50 px-2.5 py-2">
                               <div>
                                 <span className="text-muted block">
                                   {t.caseCosts}
                                   {money.caseCostNote ? ` — ${money.caseCostNote}` : ""}
                                 </span>
-                                <span className="font-mono font-bold text-rose-600">
+                                <span className="font-mono font-bold text-rose-700">
                                   −{money.caseCost.toLocaleString()} {t.currency}
                                 </span>
                               </div>
@@ -693,7 +693,7 @@ export default function PatientProfilePage() {
                                 className="w-full glass rounded-xl px-3 py-2 text-xs font-mono focus:border-[#caa95a] focus:outline-none"
                               />
                               {paymentError && (
-                                <p className="text-[11px] text-rose-600">{paymentError}</p>
+                                <p className="text-[11px] text-rose-700">{paymentError}</p>
                               )}
                               <div className="flex flex-wrap items-center gap-2">
                                 <Button
@@ -763,7 +763,7 @@ export default function PatientProfilePage() {
                           )}
 
                           {v.revenueShare && money.paid > 0 ? (
-                            <div className="rounded-xl border border-slate-200/80 bg-slate-50/80 p-3 space-y-2">
+                            <div className="rounded-xl border border-black/10 bg-[#fafafa] p-3 space-y-2">
                               <div className="flex items-center justify-between gap-2">
                                 <span className="text-[11px] font-semibold text-secondary">
                                   {t.revenueShare}
@@ -771,14 +771,14 @@ export default function PatientProfilePage() {
                                 <span className="text-[10px] text-muted">{t.shareOfPaid}</span>
                               </div>
                               {(v.caseCostEGP ?? v.revenueShare.caseCostEGP ?? 0) > 0 ? (
-                                <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] border-b border-slate-200/70 pb-2">
+                                <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] border-b border-black/10 pb-2">
                                   <span className="text-muted">
                                     {t.caseCosts}
                                     {(v.caseCostNote || v.revenueShare.caseCostNote)
                                       ? ` — ${v.caseCostNote || v.revenueShare.caseCostNote}`
                                       : ""}
                                   </span>
-                                  <span className="font-mono font-semibold text-rose-600">
+                                  <span className="font-mono font-semibold text-rose-700">
                                     −{(v.caseCostEGP ?? v.revenueShare.caseCostEGP ?? 0).toLocaleString()}{" "}
                                     {t.currency}
                                   </span>
@@ -819,7 +819,7 @@ export default function PatientProfilePage() {
                                   <span className="text-muted block">
                                     {t.shareOrg} ({v.revenueShare.orgPercent}%)
                                   </span>
-                                  <span className="font-mono font-bold text-emerald-700">
+                                  <span className="font-mono font-bold text-gold-light">
                                     {v.revenueShare.orgEGP.toLocaleString()} {t.currency}
                                   </span>
                                 </div>
@@ -892,11 +892,11 @@ export default function PatientProfilePage() {
         description={t.confirmDeleteBody}
       >
         <div className="space-y-4">
-          <div className="rounded-xl border border-[var(--border-subtle)] bg-slate-50/80 px-4 py-3">
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[#fafafa] px-4 py-3">
             <p className="font-semibold text-sm text-primary">{patient.fullName}</p>
             <p className="mt-0.5 font-mono text-[11px] text-gold">{patient.code}</p>
           </div>
-          {deleteError ? <p className="text-xs text-rose-600">{deleteError}</p> : null}
+          {deleteError ? <p className="text-xs text-rose-700">{deleteError}</p> : null}
           <div className="flex flex-wrap justify-end gap-2">
             <Button
               type="button"

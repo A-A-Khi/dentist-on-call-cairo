@@ -91,7 +91,8 @@ export function getNavSections(locale: string, role: NavRole, dict: NavDict): Na
 }
 
 /** Primary bottom-nav shortcuts (excludes FAB and More). */
-export function getMobilePrimaryKeys(_role: NavRole): string[] {
+export function getMobilePrimaryKeys(_role?: NavRole): string[] {
+  void _role;
   return ["dashboard", "patients", "calendar"];
 }
 

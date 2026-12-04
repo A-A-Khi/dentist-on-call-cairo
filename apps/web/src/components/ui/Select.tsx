@@ -27,7 +27,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
             id={selectId}
             ref={ref}
             className={`glass-input w-full rounded-xl px-3.5 py-2.5 text-sm text-primary transition-all duration-150 focus:outline-none focus:ring-1 focus:ring-[#caa95a] disabled:opacity-50 appearance-none cursor-pointer ${
-              error ? "border-rose-500/80" : ""
+              error ? "border-rose-700/70" : ""
             } ${className}`}
             {...props}
           >
@@ -43,7 +43,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
             </svg>
           </div>
         </div>
-        {error && <p className="text-xs text-rose-400">{error}</p>}
+        {error && <p className="text-xs text-rose-700">{error}</p>}
       </div>
     );
   }

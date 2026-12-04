@@ -62,7 +62,7 @@ export default function ForgotPasswordPage() {
 
       <div className="relative z-10 w-full max-w-md space-y-6">
         <div className="text-center space-y-2">
-          <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#dfbf70] via-[#caa95a] to-[#99782a] text-on-gold shadow-lg shadow-[#caa95a]/25">
+          <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-[#caa95a] text-on-gold">
             <svg
               className="h-6 w-6"
               viewBox="0 0 24 24"
@@ -79,7 +79,7 @@ export default function ForgotPasswordPage() {
           <h1 className="text-2xl font-bold tracking-tight text-primary">{t.brandName}</h1>
         </div>
 
-        <Card variant="gold-bordered" className="p-8 backdrop-blur-xl">
+        <Card variant="gold-bordered" className="p-8">
           <div className="mb-6 space-y-1">
             <h2 className="text-lg font-semibold text-primary">{t.title}</h2>
             <p className="text-xs text-muted">{t.subtitle}</p>

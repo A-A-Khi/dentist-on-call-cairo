@@ -145,7 +145,7 @@ function PatientsPageContent() {
             <TableText className="text-[10px] text-[var(--gold-primary)]">{p.sourceStream}</TableText>
           ) : null}
           {p.medicalAlerts?.[0] ? (
-            <TableText className="text-[10px] text-amber-700">⚠ {p.medicalAlerts[0]}</TableText>
+            <TableText className="text-[10px] text-gold">⚠ {p.medicalAlerts[0]}</TableText>
           ) : null}
         </div>
       ),
@@ -331,11 +331,11 @@ function PatientsPageContent() {
       >
         {pendingDelete ? (
           <div className="space-y-4">
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-slate-50/80 px-4 py-3">
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[#fafafa] px-4 py-3">
               <p className="font-semibold text-sm text-primary">{pendingDelete.fullName}</p>
               <p className="mt-0.5 font-mono text-[11px] text-gold">{pendingDelete.code}</p>
             </div>
-            {deleteError ? <p className="text-xs text-rose-600">{deleteError}</p> : null}
+            {deleteError ? <p className="text-xs text-rose-700">{deleteError}</p> : null}
             <div className="flex flex-wrap justify-end gap-2">
               <Button type="button" variant="secondary" size="sm" disabled={isDeleting} onClick={closeDeleteConfirm}>
                 {dict.common.cancel}

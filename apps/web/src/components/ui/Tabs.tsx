@@ -39,14 +39,14 @@ export function Tabs({ items, activeTab, onChange, className = "" }: TabsProps) 
                 className={`rounded-full px-1.5 py-0.2 text-[10px] ${
                   isActive
                     ? "glass-active text-gold"
-                    : "bg-slate-100 text-secondary"
+                    : "bg-black/[0.05] text-secondary"
                 }`}
               >
                 {item.count}
               </span>
             )}
             {isActive && (
-              <span className="absolute bottom-0 inset-x-0 h-0.5 bg-gradient-to-r from-[#dfbf70] via-[#caa95a] to-[#99782a]" />
+              <span className="absolute bottom-0 inset-x-0 h-0.5 bg-[var(--gold-primary)]" />
             )}
           </button>
         );

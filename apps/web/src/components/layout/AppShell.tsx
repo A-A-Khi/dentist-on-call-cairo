@@ -24,7 +24,6 @@ export interface AppShellProps {
 
 export function AppShell({ locale, role: roleProp, children }: AppShellProps) {
   const dict = getDictionarySync(locale);
-  // Always start null so SSR and first client paint match (avoids React #418).
   const [session, setSession] = useState<SessionUser | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
 
@@ -49,7 +48,6 @@ export function AppShell({ locale, role: roleProp, children }: AppShellProps) {
       })
       .catch((err) => {
         if (cancelled) return;
-        // apiClient already attempted refresh; clear ghost session on hard auth failure.
         if (err instanceof ApiError && err.status === 401) {
           clearSessionUser();
           setSession(null);
@@ -84,7 +82,7 @@ export function AppShell({ locale, role: roleProp, children }: AppShellProps) {
   }
 
   return (
-    <div className="relative flex min-h-screen flex-col text-primary selection:bg-[#caa95a] selection:text-[#1a1408]">
+    <div className="relative flex min-h-screen flex-col text-primary selection:bg-[#caa95a] selection:text-[#0a0a0a]">
       <GlassBackground />
 
       <AppNavbar

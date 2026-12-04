@@ -17,8 +17,8 @@ export function AppSidebar({ locale, role, dict }: AppSidebarProps) {
   const sections = getNavSections(locale, role, dict);
 
   return (
-    <aside className="glass-sidebar hidden md:flex w-60 shrink-0 border-e p-4 flex-col justify-between">
-      <nav className="space-y-1" aria-label="Primary">
+    <aside className="glass-sidebar hidden md:flex w-56 shrink-0 border-e px-3 py-4 flex-col">
+      <nav className="space-y-1 flex-1" aria-label="Primary">
         {sections.map((section) => (
           <div key={section.id} className="nav-section">
             <div className="nav-section-label">{section.label}</div>
@@ -30,7 +30,7 @@ export function AppSidebar({ locale, role, dict }: AppSidebarProps) {
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-xs font-medium transition-all ${
+                    className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all ${
                       isActive
                         ? "glass-active text-gold-light font-semibold"
                         : "text-secondary glass-hover hover:text-primary"
@@ -48,11 +48,7 @@ export function AppSidebar({ locale, role, dict }: AppSidebarProps) {
         ))}
       </nav>
 
-      <div className="glass rounded-xl p-3 text-center space-y-2 mt-4">
-        <div className="mx-auto flex h-12 w-full max-w-[11rem] items-center justify-center overflow-hidden rounded-xl border border-[#caa95a]/30 bg-black px-2">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/mark.png" alt="" className="max-h-full w-full object-contain" />
-        </div>
+      <div className="mt-4 border-t border-[var(--glass-border)] pt-3 px-2">
         <p className="text-[11px] font-medium text-gold">Dentist on Call</p>
         <p className="text-[10px] text-muted mt-0.5">Cairo Season 2026</p>
       </div>

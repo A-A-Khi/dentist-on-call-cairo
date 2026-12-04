@@ -53,7 +53,7 @@ export function Drawer({
   return createPortal(
     <div className="fixed inset-0 z-[80] flex" role="dialog" aria-modal="true">
       <div
-        className="fixed inset-0 bg-slate-900/30 backdrop-blur-sm transition-opacity"
+        className="fixed inset-0 bg-black/40 transition-opacity"
         onClick={onClose}
         aria-hidden
       />

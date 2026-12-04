@@ -95,6 +95,7 @@ export function TableAmount({
     tone = "text-rose-700";
   } else if (value < 0) {
     prefix = "−";
+    tone = "text-rose-700";
   }
 
   return (
@@ -122,9 +123,15 @@ const actionChipClass =
 export function TableActions({
   items,
   alwaysVisible = false,
+  inlineLimit,
 }: {
   items: TableActionItem[];
   alwaysVisible?: boolean;
+  /**
+   * Optional: show only the first N actions inline on desktop and keep the
+   * rest in an always-visible kebab menu. Sheet/card views still list all.
+   */
+  inlineLimit?: number;
 }) {
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -154,11 +161,14 @@ export function TableActions({
     return "secondary";
   };
 
-  const renderItem = (item: TableActionItem, mode: "chip" | "menu") => {
+  const hasOverflow = inlineLimit != null && items.length > inlineLimit;
+
+  const renderItem = (item: TableActionItem, mode: "chip" | "menu", index = 0) => {
     const variant = toneToVariant(item.tone);
+    const secondary = hasOverflow && mode === "chip" && index >= (inlineLimit ?? 0);
     const className =
       mode === "chip"
-        ? actionChipClass
+        ? `${actionChipClass}${secondary ? " data-table-action-secondary" : ""}`
         : "h-9 w-full justify-start whitespace-nowrap rounded-lg";
 
     if (item.href) {
@@ -195,11 +205,11 @@ export function TableActions({
 
   return (
     <div
-      className={`data-table-actions relative flex justify-end ${alwaysVisible ? "data-table-actions-solid" : ""}`}
+      className={`data-table-actions relative flex items-center justify-end gap-1.5 ${alwaysVisible ? "data-table-actions-solid" : ""} ${hasOverflow ? "data-table-actions-has-overflow" : ""}`}
       ref={menuRef}
     >
       <div className="data-table-actions-inline inline-flex flex-nowrap items-center justify-end gap-1.5">
-        {items.map((item) => renderItem(item, "chip"))}
+        {items.map((item, index) => renderItem(item, "chip", index))}
       </div>
 
       <div className="data-table-actions-kebab">

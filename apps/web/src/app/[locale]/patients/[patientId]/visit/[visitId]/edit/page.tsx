@@ -429,12 +429,12 @@ export default function EditVisitPage() {
                 onChange={(e) =>
                   setPaidAmountEGP(Math.min(totalCost, Math.max(0, Number(e.target.value) || 0)))
                 }
-                className="mt-1 w-full rounded-lg glass px-2 py-1 text-xs font-mono font-bold text-emerald-700 focus:border-[#caa95a] focus:outline-none"
+                className="mt-1 w-full rounded-lg glass px-2 py-1 text-xs font-mono font-bold text-primary focus:border-[#caa95a] focus:outline-none"
               />
             </div>
             <div>
               <span className="text-muted block">{dict.patientProfile.remainingBalance}</span>
-              <span className={`font-mono font-bold ${remaining > 0 ? "text-rose-500" : "text-emerald-600"}`}>
+              <span className={`font-mono font-bold ${remaining > 0 ? "text-rose-700" : "text-primary"}`}>
                 {remaining.toLocaleString()} {dict.patientProfile.currency}
               </span>
             </div>
@@ -497,7 +497,7 @@ export default function EditVisitPage() {
         </PageSection>
         </div>
 
-        {error && <p className="text-xs text-rose-600">{error}</p>}
+        {error && <p className="text-xs text-rose-700">{error}</p>}
 
         <div className="flex items-center justify-between gap-3">
           <Button

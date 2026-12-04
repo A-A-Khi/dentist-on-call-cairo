@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { PageSection } from "../layout/PageSection";
 import { ButtonLink } from "../ui/Button";
 import { SkeletonCard, SkeletonMetricHero, SkeletonTable } from "../ui/Skeleton";
+import { CountUp } from "../ui/CountUp";
 import { StatCard } from "../ui/StatCard";
 import { fetchDashboardOverview } from "../../lib/clinical-api";
 import type { Appointment, DashboardOverview } from "../../lib/clinical-data";
@@ -12,17 +13,13 @@ interface DoctorLiveQueueProps {
   locale: string;
 }
 
-function formatCount(value: number, locale: string) {
-  return new Intl.NumberFormat(locale === "ar" ? "ar-EG" : "en-EG").format(value);
-}
-
 function statusTone(status: string): string {
   const s = status.toUpperCase();
-  if (s === "COMPLETED") return "text-emerald-700 border-emerald-200 bg-emerald-50";
+  if (s === "COMPLETED") return "text-primary border-black/15 bg-black/[0.04]";
   if (s === "CONFIRMED" || s === "IN_PROGRESS") {
     return "text-[var(--gold-light)] border-[var(--border-gold)] bg-[#caa95a]/10";
   }
-  return "text-amber-800 border-amber-200 bg-amber-50";
+  return "text-[var(--gold-muted)] border-[var(--border-gold)] bg-[#caa95a]/08";
 }
 
 export function DoctorLiveQueue({ locale }: DoctorLiveQueueProps) {
@@ -70,15 +67,20 @@ export function DoctorLiveQueue({ locale }: DoctorLiveQueueProps) {
       <section className="glass-card-gold rounded-2xl p-6 sm:p-8 animate-fade-in-up">
         <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted">
           {isAr ? "طابور اليوم" : "Today's queue"}
-          <span className="mx-2 text-slate-300">·</span>
+          <span className="mx-2 text-black/20">·</span>
           <span className="normal-case tracking-normal">{todayLabel}</span>
         </p>
-        <p className="mt-3 text-4xl sm:text-5xl font-semibold tracking-tight text-primary tabular-nums leading-none">
-          {formatCount(queueCount, locale)}
-          <span className="ms-2 text-base sm:text-lg font-medium text-secondary">
-            {isAr ? "مرضى" : "patients"}
-          </span>
-        </p>
+        <CountUp
+          value={queueCount}
+          locale={locale}
+          suffix={
+            <span className="ms-2 text-base sm:text-lg font-medium text-secondary">
+              {isAr ? "مرضى" : "patients"}
+            </span>
+          }
+          durationMs={900}
+          className="mt-3 inline-block text-4xl sm:text-5xl font-semibold tracking-tight text-primary tabular-nums leading-none"
+        />
         <p className="mt-2 text-xs text-secondary">
           {queueCount > 0
             ? isAr
@@ -93,7 +95,7 @@ export function DoctorLiveQueue({ locale }: DoctorLiveQueueProps) {
       <div className="stat-grid !grid-cols-1 sm:!grid-cols-2 animate-fade-in-up">
         <StatCard
           label={isAr ? "مرضاي في نطاق الرعاية" : "Patients in care scope"}
-          value={formatCount(patientsInCare, locale)}
+          value={<CountUp value={patientsInCare} locale={locale} durationMs={900} />}
           hint={isAr ? "تعيين نشط أو جدول حالي" : "Active assignment or schedule"}
         />
         <StatCard
@@ -111,10 +113,10 @@ export function DoctorLiveQueue({ locale }: DoctorLiveQueueProps) {
           isAr ? "تنبيهات سريرية وتسجيل زيارة فوري" : "Medical alerts and visit launcher"
         }
       >
-        <div className="divide-y divide-slate-100 -mx-1">
+        <div className="divide-y divide-black/[0.06] -mx-1">
           {appointments.length > 0 ? (
             appointments.map((apt) => (
-              <div key={apt.id} className="px-5 py-4 transition-colors hover:bg-slate-50/60">
+              <div key={apt.id} className="px-5 py-4 transition-colors hover:bg-black/[0.02]">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">

@@ -7,7 +7,7 @@ import { AppShell } from "../../../components/layout/AppShell";
 import { PageHeader } from "../../../components/layout/PageHeader";
 import { PageSection } from "../../../components/layout/PageSection";
 import { Badge } from "../../../components/ui/Badge";
-import { StatCard } from "../../../components/ui/StatCard";
+import { CountUp } from "../../../components/ui/CountUp";
 import {
   DataTable,
   TableActions,
@@ -165,7 +165,7 @@ export default function FinancialsPage() {
       cardLabel: isAr ? "الفئة" : "Category",
       cell: (tx) =>
         tx.category ? (
-          <Badge variant={tx.type === "REVENUE" ? "green" : "blue"} size="sm">
+          <Badge variant={tx.type === "REVENUE" ? "emerald" : "rose"} size="sm">
             {tx.category}
           </Badge>
         ) : (
@@ -225,7 +225,7 @@ export default function FinancialsPage() {
       cardRole: "state",
       cell: (tx) =>
         tx.status ? (
-          <Badge variant={tx.type === "REVENUE" ? "green" : "neutral"} size="sm">
+          <Badge variant="neutral" size="sm">
             {tx.status}
           </Badge>
         ) : (
@@ -336,7 +336,7 @@ export default function FinancialsPage() {
 
   return (
     <AppShell locale={locale}>
-      <div className="space-y-6">
+      <div className="space-y-5">
         <PageHeader
           title={dict.financials.title}
           subtitle={dict.financials.subtitle}
@@ -345,6 +345,9 @@ export default function FinancialsPage() {
               type="button"
               variant="primary"
               size="sm"
+              aria-label={dict.financials.postTransaction}
+              title={dict.financials.postTransaction}
+              className="!h-9 !w-9 !rounded-lg !px-0"
               onClick={() => {
                 setPostError(null);
                 setEditingTx(null);
@@ -355,221 +358,130 @@ export default function FinancialsPage() {
                 setIsPostOpen(true);
               }}
             >
-              + {dict.financials.postTransaction}
+              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.25" aria-hidden>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14m7-7H5" />
+              </svg>
             </Button>
           }
         />
 
+        {/* Primary KPIs — profit hero + supporting breakdown */}
         {isLoading ? (
-          <>
-            <div className="stat-grid">
-              <SkeletonCard />
-              <SkeletonCard />
-              <SkeletonCard />
-              <SkeletonCard />
-            </div>
-            <div className="stat-grid-5">
-              <SkeletonCard />
-              <SkeletonCard />
+          <div className="space-y-4">
+            <SkeletonCard />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <SkeletonCard />
               <SkeletonCard />
               <SkeletonCard />
             </div>
-          </>
+          </div>
         ) : (
-          <>
-            <div className="stat-grid">
-              <StatCard
-                label={dict.financials.stats.revenue}
-                value={`+${totalRevenue.toLocaleString()} ${currency}`}
-                hint={isAr ? "مقبوضات مسجلة" : "Collections recorded"}
-                tone="emerald"
+          <section className="space-y-5">
+            <div className="relative ps-3.5">
+              <span
+                aria-hidden
+                className={`absolute inset-y-1 start-0 w-[3px] rounded-full ${
+                  netProfit >= 0 ? "bg-emerald-600/70" : "bg-rose-600/70"
+                }`}
               />
-              <StatCard
-                label={dict.financials.stats.clinicShare}
-                value={`${clinicShare.toLocaleString()} ${currency}`}
-                hint={isAr ? "بعد تكاليف الحالة ونسب الفريق" : "After case costs & team cuts"}
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <p className="text-sm font-medium text-secondary">
+                  {dict.financials.stats.profit}
+                </p>
+                {clinicShare > 0 && (
+                  <span
+                    className={`font-mono text-[11px] tabular-nums ${
+                      netProfit >= 0 ? "text-emerald-700/80" : "text-rose-700/80"
+                    }`}
+                  >
+                    {netProfit >= 0 ? "+" : "−"}
+                    {Math.abs((netProfit / clinicShare) * 100).toLocaleString(locale === "ar" ? "ar-EG" : "en-EG", {
+                      maximumFractionDigits: 1,
+                    })}
+                    % {isAr ? "هامش" : "margin"}
+                  </span>
+                )}
+              </div>
+              <CountUp
+                value={Math.abs(netProfit)}
+                locale={locale}
+                prefix={netProfit >= 0 ? "+" : "−"}
+                suffix={
+                  <span className="ms-2 text-base font-medium text-secondary sm:text-lg">
+                    {currency}
+                  </span>
+                }
+                durationMs={1200}
+                className={`mt-1 inline-block font-mono text-4xl font-semibold tracking-tight tabular-nums sm:text-5xl ${
+                  netProfit >= 0 ? "text-emerald-700" : "text-rose-700"
+                }`}
               />
-              <StatCard
-                label={dict.financials.stats.expenses}
-                value={`-${totalExpense.toLocaleString()} ${currency}`}
-                hint={isAr ? "مصروفات حسب الفئة" : "Categorized expenses"}
-                tone="rose"
-              />
-              <StatCard
-                label={dict.financials.stats.profit}
-                value={`${netProfit.toLocaleString()} ${currency}`}
-                hint={isAr ? "حصة العيادة − المصروفات" : "Clinic share − expenses"}
-                tone="gold"
-                className="glass-active border-[var(--border-gold)]"
-              />
+              <p className="mt-2 text-xs text-muted">
+                {isAr ? "حصة العيادة − المصروفات" : "Clinic share − expenses"}
+              </p>
             </div>
 
-            <PageSection
-              title={isAr ? "توزيع الحصص" : "Share breakdown"}
-              description={
-                isAr
-                  ? "بعد خصم تكاليف الحالة · حصة الطبيب متدرجة حسب صافي الشهر"
-                  : "After case costs · doctor share is tiered by monthly net"
-              }
-            >
-              <div className="stat-grid-5">
-                <StatCard
-                  label={dict.financials.stats.caseCosts}
-                  value={`${caseCosts.toLocaleString()} ${currency}`}
-                  tone="rose"
-                />
-                <StatCard
-                  label={dict.financials.stats.doctorShare}
-                  value={`${doctorShare.toLocaleString()} ${currency}`}
-                />
-                <StatCard
-                  label={dict.financials.stats.assistantShare}
-                  value={`${assistantShare.toLocaleString()} ${currency}`}
-                />
-                <StatCard
-                  label={dict.financials.stats.referralShare}
-                  value={`${referralShare.toLocaleString()} ${currency}`}
-                />
-                <StatCard
-                  label={dict.financials.stats.avgCase}
-                  value={`${avgCase.toLocaleString()} ${currency}`}
+            <div className="grid grid-cols-1 gap-4 border-t border-[var(--border-subtle)] pt-4 sm:grid-cols-3 sm:gap-0">
+              <div className="sm:pe-5">
+                <p className="text-xs text-muted">{dict.financials.stats.revenue}</p>
+                <CountUp
+                  value={totalRevenue}
+                  locale={locale}
+                  prefix="+"
+                  suffix={<span className="ms-1 text-xs font-medium text-muted">{currency}</span>}
+                  durationMs={1000}
+                  className="mt-1 inline-block font-mono text-xl font-semibold tabular-nums text-emerald-700"
                 />
               </div>
-              <details className="mt-3 text-[11px] text-muted">
-                <summary className="cursor-pointer text-secondary hover:text-primary">
-                  {isAr ? "تفاصيل قاعدة التوزيع" : "How the split works"}
-                </summary>
-                <p className="mt-1.5 leading-relaxed">{dict.financials.splitHelp}</p>
-              </details>
-            </PageSection>
-
-            <PageSection
-              title={dict.financials.investorsTitle}
-              description={dict.financials.investorsHelp}
-              actions={
-                summary?.investorProfit ? (
-                  <span className="font-mono text-xs font-bold text-[var(--gold-primary)]">
-                    {dict.financials.investorsPool}:{" "}
-                    {(summary.investorProfit.poolEGP ?? 0).toLocaleString()} {currency}
-                  </span>
-                ) : undefined
-              }
-            >
-              {!summary?.investorProfit?.investors?.length ? (
-                <p className="text-xs text-secondary">{dict.financials.investorsEmpty}</p>
-              ) : (
-                <div className="space-y-3">
-                  <p className="text-[11px] text-muted">
-                    {dict.financials.investorsAsOf}: {summary.investorProfit.asOf}
-                  </p>
-                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                    {summary.investorProfit.investors.map((inv) => {
-                      const displayName = isAr
-                        ? inv.nameAr || inv.nameEn
-                        : inv.nameEn;
-                      return (
-                        <div
-                          key={inv.id}
-                          className="rounded-xl border border-[var(--border-subtle)] bg-white/40 p-3 space-y-2"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <p className="text-sm font-semibold text-primary">
-                              {displayName}
-                            </p>
-                            <Badge variant="gold">
-                              {inv.weightPercent.toLocaleString(undefined, {
-                                maximumFractionDigits: 2,
-                              })}
-                              %
-                            </Badge>
-                          </div>
-                          <div className="grid grid-cols-2 gap-2 text-[11px]">
-                            <div>
-                              <p className="text-muted">{dict.financials.investorsCapital}</p>
-                              <p className="font-mono text-secondary">
-                                {inv.capitalEGP.toLocaleString()} {currency}
-                              </p>
-                            </div>
-                            <div>
-                              <p className="text-muted">{dict.financials.investorsWeight}</p>
-                              <p className="font-mono text-secondary">
-                                {inv.capitalDays.toLocaleString()}{" "}
-                                {isAr ? "رأس×يوم" : "cap·days"}
-                              </p>
-                            </div>
-                            <div>
-                              <p className="text-muted">{dict.financials.investorsEarned}</p>
-                              <p className="font-mono text-secondary">
-                                {inv.earnedEGP.toLocaleString()} {currency}
-                              </p>
-                            </div>
-                            <div>
-                              <p className="text-muted">{dict.financials.investorsPaid}</p>
-                              <p className="font-mono text-secondary">
-                                {inv.paidEGP.toLocaleString()} {currency}
-                              </p>
-                            </div>
-                          </div>
-                          <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2">
-                            <div>
-                              <p className="text-[11px] text-muted">
-                                {dict.financials.investorsOwed}
-                              </p>
-                              <p className="font-mono text-sm font-bold text-[var(--gold-primary)]">
-                                {inv.owedEGP.toLocaleString()} {currency}
-                              </p>
-                            </div>
-                            <Button
-                              variant="accent"
-                              size="xs"
-                              onClick={() => {
-                                setPayoutError(null);
-                                setPayoutAmount(String(inv.owedEGP || ""));
-                                setPayoutInvestor(inv);
-                              }}
-                            >
-                              {dict.financials.investorsRecordPayout}
-                            </Button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </PageSection>
-          </>
+              <div className="sm:border-s sm:border-[var(--border-subtle)] sm:px-5">
+                <p className="text-xs text-muted">{dict.financials.stats.clinicShare}</p>
+                <CountUp
+                  value={clinicShare}
+                  locale={locale}
+                  suffix={<span className="ms-1 text-xs font-medium text-muted">{currency}</span>}
+                  durationMs={1050}
+                  className="mt-1 inline-block font-mono text-xl font-semibold tabular-nums text-primary"
+                />
+              </div>
+              <div className="sm:border-s sm:border-[var(--border-subtle)] sm:ps-5">
+                <p className="text-xs text-muted">{dict.financials.stats.expenses}</p>
+                <CountUp
+                  value={totalExpense}
+                  locale={locale}
+                  prefix="−"
+                  suffix={<span className="ms-1 text-xs font-medium text-muted">{currency}</span>}
+                  durationMs={1100}
+                  className="mt-1 inline-block font-mono text-xl font-semibold tabular-nums text-rose-700"
+                />
+              </div>
+            </div>
+          </section>
         )}
 
+        {/* Outstanding balances (compact, only the actionable list) */}
         <PageSection
           title={dict.financials.outstandingTitle}
           actions={
             totalOutstanding > 0 ? (
-              <span className="font-mono text-xs font-bold text-rose-500">
+              <span className="font-mono text-xs font-bold text-rose-700">
                 {totalOutstanding.toLocaleString()} {currency}
               </span>
             ) : undefined
           }
         >
-
           {isLoading ? (
             <div className="grid grid-cols-1 gap-3">
-              <SkeletonCard />
               <SkeletonCard />
             </div>
           ) : outstanding.length === 0 ? (
             <p className="text-xs text-secondary">{dict.financials.outstandingEmpty}</p>
           ) : (
-            <div className="space-y-3">
+            <div className="divide-y divide-[var(--border-subtle)]">
               {outstanding.map((visit) => {
                 const money = visitMoney(visit);
                 return (
-                  <div
-                    key={visit.id}
-                    className="rounded-xl border border-rose-200/70 bg-rose-50/40 p-3 space-y-2"
-                  >
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div key={visit.id} className="space-y-2 py-3 first:pt-0 last:pb-0">
+                    <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
                       <div>
                         <Link
                           href={`/${locale}/patients/${visit.patientId}`}
@@ -582,20 +494,24 @@ export default function FinancialsPage() {
                           {visit.doctorName ? ` • ${visit.doctorName}` : ""}
                         </p>
                       </div>
-                      <div className="grid grid-cols-3 gap-3 text-[11px] text-end sm:text-start">
+                      <div className="grid grid-cols-3 gap-4 text-[11px] text-end sm:text-start">
                         <div>
-                          <span className="text-muted block">{dict.patientProfile.totalCost}</span>
-                          <span className="font-mono font-bold">{money.total.toLocaleString()}</span>
+                          <span className="block text-muted">{dict.patientProfile.totalCost}</span>
+                          <span className="font-mono font-semibold text-secondary">
+                            {money.total.toLocaleString()}
+                          </span>
                         </div>
                         <div>
-                          <span className="text-muted block">{dict.patientProfile.amountPaid}</span>
-                          <span className="font-mono font-bold text-emerald-600">
+                          <span className="block text-muted">{dict.patientProfile.amountPaid}</span>
+                          <span className="font-mono font-semibold text-emerald-700">
                             {money.paid.toLocaleString()}
                           </span>
                         </div>
                         <div>
-                          <span className="text-muted block">{dict.patientProfile.remainingBalance}</span>
-                          <span className="font-mono font-bold text-rose-500">
+                          <span className="block text-muted">
+                            {dict.patientProfile.remainingBalance}
+                          </span>
+                          <span className="font-mono font-bold text-rose-700">
                             {money.remaining.toLocaleString()}
                           </span>
                         </div>
@@ -603,7 +519,7 @@ export default function FinancialsPage() {
                     </div>
 
                     {payingVisitId === visit.id ? (
-                      <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                         <input
                           type="number"
                           min={1}
@@ -611,7 +527,7 @@ export default function FinancialsPage() {
                           value={paymentAmount}
                           onChange={(e) => setPaymentAmount(e.target.value)}
                           placeholder={dict.financials.paymentAmount}
-                          className="w-full sm:w-40 glass rounded-xl px-3 py-2 text-xs font-mono focus:border-[#caa95a] focus:outline-none"
+                          className="w-full rounded-lg border border-[var(--border-subtle)] bg-white px-3 py-2 font-mono text-xs focus:border-[var(--gold-primary)] focus:outline-none sm:w-40"
                         />
                         <Button
                           type="button"
@@ -638,7 +554,7 @@ export default function FinancialsPage() {
                     ) : (
                       <Button
                         type="button"
-                        variant="danger-soft"
+                        variant="outline"
                         size="xs"
                         onClick={() => {
                           setPayingVisitId(visit.id);
@@ -659,40 +575,168 @@ export default function FinancialsPage() {
           )}
         </PageSection>
 
+        {/* Ledger — primary work area */}
         <DataTable
-            columns={ledgerColumns}
-            rows={sortedTransactions}
-            getRowId={(tx) => tx.id}
-            density={density}
-            onDensityChange={setDensity}
-            densityLabels={{
-              compact: dict.common.densityCompact,
-              default: dict.common.densityDefault,
-              comfortable: dict.common.densityComfortable,
-            }}
-            sort={sort}
-            onSortChange={setSort}
-            sortControlLabel={dict.common.sort}
-            loading={isLoading}
-            loadingMessage={dict.common.loading}
-            emptyMessage={
-              isAr ? "لا توجد معاملات مالية مسجلة حتى الآن." : "No financial ledger transactions posted yet."
-            }
-            sheetTitle={(tx) =>
-              tx.patientName || (isAr ? "مصروفات عامة" : "General clinic")
-            }
-            sheetDescription={(tx) => tx.id.slice(0, 8).toUpperCase()}
-            toolbar={
-              <div className="flex items-center gap-3 min-w-0">
-                <h3 className="text-sm font-semibold text-primary truncate">
-                  {dict.financials.transactionRegister}
-                </h3>
-                <span className="text-[11px] text-muted tabular-nums shrink-0">
-                  {transactions.length} {isAr ? "حركات" : "entries"}
-                </span>
-              </div>
-            }
-          />
+          columns={ledgerColumns}
+          rows={sortedTransactions}
+          getRowId={(tx) => tx.id}
+          density={density}
+          onDensityChange={setDensity}
+          densityLabels={{
+            compact: dict.common.densityCompact,
+            default: dict.common.densityDefault,
+            comfortable: dict.common.densityComfortable,
+          }}
+          sort={sort}
+          onSortChange={setSort}
+          sortControlLabel={dict.common.sort}
+          loading={isLoading}
+          loadingMessage={dict.common.loading}
+          emptyMessage={
+            isAr ? "لا توجد معاملات مالية مسجلة حتى الآن." : "No financial ledger transactions posted yet."
+          }
+          sheetTitle={(tx) =>
+            tx.patientName || (isAr ? "مصروفات عامة" : "General clinic")
+          }
+          sheetDescription={(tx) => tx.id.slice(0, 8).toUpperCase()}
+          toolbar={
+            <div className="flex min-w-0 items-center gap-3">
+              <h3 className="truncate text-sm font-semibold text-primary">
+                {dict.financials.transactionRegister}
+              </h3>
+              <span className="shrink-0 text-[11px] tabular-nums text-muted">
+                {transactions.length} {isAr ? "حركات" : "entries"}
+              </span>
+            </div>
+          }
+        />
+
+        {!isLoading && (
+          <>
+            {/* Secondary: share breakdown — one tight row, no nested cards */}
+            <PageSection
+              title={isAr ? "توزيع الحصص" : "Share breakdown"}
+              description={
+                isAr
+                  ? "بعد خصم تكاليف الحالة · حصة الطبيب متدرجة حسب صافي الشهر"
+                  : "After case costs · doctor share is tiered by monthly net"
+              }
+            >
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-5">
+                {[
+                  { label: dict.financials.stats.caseCosts, value: caseCosts },
+                  { label: dict.financials.stats.doctorShare, value: doctorShare },
+                  { label: dict.financials.stats.assistantShare, value: assistantShare },
+                  { label: dict.financials.stats.referralShare, value: referralShare },
+                  { label: dict.financials.stats.avgCase, value: avgCase },
+                ].map((item, i) => (
+                  <div key={i} className="min-w-0 border-s border-[var(--border-subtle)] ps-3">
+                    <dt className="truncate text-[11px] text-muted">{item.label}</dt>
+                    <dd className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-primary">
+                      {item.value.toLocaleString()}{" "}
+                      <span className="text-[10px] font-medium text-muted">{currency}</span>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              <details className="mt-3 text-[11px] text-muted">
+                <summary className="cursor-pointer text-secondary hover:text-primary">
+                  {isAr ? "تفاصيل قاعدة التوزيع" : "How the split works"}
+                </summary>
+                <p className="mt-1.5 leading-relaxed">{dict.financials.splitHelp}</p>
+              </details>
+            </PageSection>
+
+            <PageSection
+              title={dict.financials.investorsTitle}
+              description={dict.financials.investorsHelp}
+              actions={
+                summary?.investorProfit ? (
+                  <span className="font-mono text-xs font-bold text-[var(--gold-primary)]">
+                    {dict.financials.investorsPool}:{" "}
+                    {(summary.investorProfit.poolEGP ?? 0).toLocaleString()} {currency}
+                  </span>
+                ) : undefined
+              }
+            >
+              {!summary?.investorProfit?.investors?.length ? (
+                <p className="text-xs text-secondary">{dict.financials.investorsEmpty}</p>
+              ) : (
+                <div className="space-y-2">
+                  <p className="text-[11px] text-muted">
+                    {dict.financials.investorsAsOf}: {summary.investorProfit.asOf}
+                  </p>
+                  <div className="divide-y divide-[var(--border-subtle)]">
+                    {summary.investorProfit.investors.map((inv) => {
+                      const displayName = isAr ? inv.nameAr || inv.nameEn : inv.nameEn;
+                      return (
+                        <div
+                          key={inv.id}
+                          className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 lg:flex-row lg:items-center lg:justify-between"
+                        >
+                          <div className="flex items-center gap-2 lg:w-56">
+                            <p className="text-sm font-semibold text-primary">{displayName}</p>
+                            <Badge variant="gold">
+                              {inv.weightPercent.toLocaleString(undefined, {
+                                maximumFractionDigits: 2,
+                              })}
+                              %
+                            </Badge>
+                          </div>
+                          <div className="grid flex-1 grid-cols-2 gap-x-4 gap-y-2 text-[11px] sm:grid-cols-4">
+                            <div>
+                              <p className="text-muted">{dict.financials.investorsCapital}</p>
+                              <p className="font-mono text-secondary">
+                                {inv.capitalEGP.toLocaleString()} {currency}
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-muted">{dict.financials.investorsWeight}</p>
+                              <p className="font-mono text-secondary">
+                                {inv.capitalDays.toLocaleString()} {isAr ? "رأس×يوم" : "cap·days"}
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-muted">{dict.financials.investorsEarned}</p>
+                              <p className="font-mono text-secondary">
+                                {inv.earnedEGP.toLocaleString()} {currency}
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-muted">{dict.financials.investorsPaid}</p>
+                              <p className="font-mono text-secondary">
+                                {inv.paidEGP.toLocaleString()} {currency}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex items-center justify-between gap-3 lg:justify-end">
+                            <div>
+                              <p className="text-[11px] text-muted">{dict.financials.investorsOwed}</p>
+                              <p className="font-mono text-sm font-bold text-[var(--gold-primary)]">
+                                {inv.owedEGP.toLocaleString()} {currency}
+                              </p>
+                            </div>
+                            <Button
+                              variant="accent"
+                              size="xs"
+                              onClick={() => {
+                                setPayoutError(null);
+                                setPayoutAmount(String(inv.owedEGP || ""));
+                                setPayoutInvestor(inv);
+                              }}
+                            >
+                              {dict.financials.investorsRecordPayout}
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </PageSection>
+          </>
+        )}
       </div>
 
       <Modal
@@ -780,7 +824,7 @@ export default function FinancialsPage() {
               name="type"
               value={txType}
               onChange={(e) => setTxType(e.target.value as "REVENUE" | "EXPENSE")}
-              className="w-full glass rounded-xl px-3.5 py-2 text-xs text-primary focus:border-[#caa95a] focus:outline-none"
+              className="w-full rounded-lg border border-[var(--border-subtle)] bg-white px-3.5 py-2 text-xs text-primary focus:border-[var(--gold-primary)] focus:outline-none"
             >
               <option value="REVENUE">{isAr ? "إيراد / دفعة مريض (+)" : "Revenue / Patient Payment (+)"}</option>
               <option value="EXPENSE">{isAr ? "مصروف / تكلفة تشغيلية (-)" : "Expense / Operational (-)"}</option>
@@ -820,7 +864,7 @@ export default function FinancialsPage() {
               value={categoryId}
               onChange={(e) => setCategoryId(e.target.value)}
               required
-              className="w-full glass rounded-xl px-3.5 py-2 text-xs text-primary focus:border-[#caa95a] focus:outline-none"
+              className="w-full rounded-lg border border-[var(--border-subtle)] bg-white px-3.5 py-2 text-xs text-primary focus:border-[var(--gold-primary)] focus:outline-none"
             >
               {filteredCategories.length === 0 ? (
                 <option value="">{isAr ? "لا توجد فئات — أضف من الإعدادات" : "No categories — add in Settings"}</option>

@@ -36,7 +36,7 @@ function NavItem({
       className={`flex flex-col items-center gap-0.5 min-w-[52px] min-h-[44px] justify-center rounded-xl px-1.5 py-1 text-[10px] font-medium transition-all duration-200 ${
         active
           ? "glass-active text-gold-light font-semibold"
-          : "text-secondary hover:text-primary hover:bg-slate-900/[0.04]"
+          : "text-secondary hover:text-primary hover:bg-black/[0.04]"
       }`}
     >
       <span className={active ? "text-gold" : "text-muted"}>{children}</span>
@@ -95,7 +95,7 @@ export function MobileNav({ locale, role = "ADMIN" }: MobileNavProps) {
 
           <Link
             href={fabHref}
-            className="-mt-6 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-tr from-[#a8842d] via-[#caa95a] to-[#dfbf70] text-on-gold shadow-lg shadow-[#caa95a]/35 ring-4 ring-[var(--bg-main)] active:scale-95 transition-transform shrink-0 hover:brightness-105"
+            className="-mt-6 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0a0a0a] text-white ring-4 ring-[var(--bg-main)] active:scale-95 transition-colors shrink-0 hover:bg-[#1a1a1a]"
             title={fabTitle}
             aria-label={fabTitle}
           >
@@ -118,7 +118,7 @@ export function MobileNav({ locale, role = "ADMIN" }: MobileNavProps) {
             className={`flex flex-col items-center gap-0.5 min-w-[52px] min-h-[44px] justify-center rounded-xl px-1.5 py-1 text-[10px] font-medium transition-all duration-200 ${
               moreActive || moreOpen
                 ? "glass-active text-gold-light font-semibold"
-                : "text-secondary hover:text-primary hover:bg-slate-900/[0.04]"
+                : "text-secondary hover:text-primary hover:bg-black/[0.04]"
             }`}
             aria-haspopup="dialog"
             aria-expanded={moreOpen}

@@ -37,14 +37,14 @@ export function LanguageSwitcher({ currentLocale }: LanguageSwitcherProps) {
   };
 
   return (
-    <div className="flex items-center gap-1 rounded-xl glass p-1 text-xs">
+    <div className="flex items-center gap-1 rounded-xl border border-[var(--glass-border-strong)] bg-white p-1 text-xs">
       <button
         type="button"
         onClick={() => handleSwitch("en")}
         aria-label="Switch to English"
         className={`rounded-lg px-2.5 py-1 font-medium transition-all ${
           currentLocale === "en"
-            ? "bg-[#caa95a] text-on-gold font-semibold shadow-sm"
+            ? "bg-[#caa95a] text-on-gold font-semibold"
             : "text-secondary hover:text-primary"
         }`}
       >
@@ -56,7 +56,7 @@ export function LanguageSwitcher({ currentLocale }: LanguageSwitcherProps) {
         aria-label="التبديل إلى العربية"
         className={`rounded-lg px-2.5 py-1 font-medium transition-all ${
           currentLocale === "ar"
-            ? "bg-[#caa95a] text-on-gold font-semibold shadow-sm"
+            ? "bg-[#caa95a] text-on-gold font-semibold"
             : "text-secondary hover:text-primary"
         }`}
       >

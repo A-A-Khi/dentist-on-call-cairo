@@ -6,9 +6,9 @@ import { AppShell } from "../../../components/layout/AppShell";
 import { PageHeader } from "../../../components/layout/PageHeader";
 import { PageSection } from "../../../components/layout/PageSection";
 import { Button } from "../../../components/ui/Button";
+import { CountUp } from "../../../components/ui/CountUp";
 import { FilterBar } from "../../../components/ui/FilterBar";
 import { SkeletonCard, SkeletonTable } from "../../../components/ui/Skeleton";
-import { StatCard } from "../../../components/ui/StatCard";
 import { fetchReportsAnalytics } from "../../../lib/clinical-api";
 import { getDictionarySync } from "../../../i18n/get-dictionary";
 import type { ReportAnalytics } from "../../../lib/clinical-data";
@@ -240,7 +240,7 @@ export default function ReportsPage() {
                     type="date"
                     value={dateFrom}
                     onChange={(e) => setDateFrom(e.target.value)}
-                    className="w-full min-w-[9rem] glass-input rounded-lg px-3 py-2 text-xs text-primary"
+                    className="w-full min-w-[9rem] rounded-lg border border-[var(--border-subtle)] bg-white px-3 py-2 text-xs text-primary focus:border-[var(--gold-primary)] focus:outline-none"
                   />
                 </div>
                 <div>
@@ -249,7 +249,7 @@ export default function ReportsPage() {
                     type="date"
                     value={dateTo}
                     onChange={(e) => setDateTo(e.target.value)}
-                    className="w-full min-w-[9rem] glass-input rounded-lg px-3 py-2 text-xs text-primary"
+                    className="w-full min-w-[9rem] rounded-lg border border-[var(--border-subtle)] bg-white px-3 py-2 text-xs text-primary focus:border-[var(--gold-primary)] focus:outline-none"
                   />
                 </div>
               </>
@@ -259,7 +259,7 @@ export default function ReportsPage() {
               <select
                 value={streamId}
                 onChange={(e) => setStreamId(e.target.value)}
-                className="w-full min-w-[10rem] glass-input rounded-lg px-3 py-2 text-xs text-primary"
+                className="w-full min-w-[10rem] rounded-lg border border-[var(--border-subtle)] bg-white px-3 py-2 text-xs text-primary focus:border-[var(--gold-primary)] focus:outline-none"
               >
                 <option value="">{t.allSources}</option>
                 {(data?.filterOptions.streams || []).map((s) => (
@@ -274,7 +274,7 @@ export default function ReportsPage() {
               <select
                 value={doctorId}
                 onChange={(e) => setDoctorId(e.target.value)}
-                className="w-full min-w-[10rem] glass-input rounded-lg px-3 py-2 text-xs text-primary"
+                className="w-full min-w-[10rem] rounded-lg border border-[var(--border-subtle)] bg-white px-3 py-2 text-xs text-primary focus:border-[var(--gold-primary)] focus:outline-none"
               >
                 <option value="">{t.allDoctors}</option>
                 {(data?.filterOptions.doctors || []).map((d) => (
@@ -305,54 +305,77 @@ export default function ReportsPage() {
             <SkeletonTable rows={5} />
           </div>
         ) : error ? (
-          <div className="glass-card rounded-2xl p-8 text-center text-sm text-rose-600">{error}</div>
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-8 text-center text-sm text-primary">{error}</div>
         ) : !data ? (
-          <div className="glass-card rounded-2xl p-8 text-center text-xs text-muted">{t.empty}</div>
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-8 text-center text-xs text-muted">{t.empty}</div>
         ) : (
           <>
-            <div className="stat-grid-5">
-              <StatCard
-                label={t.kpiVisits}
-                value={data.totals.visits}
-                hint={`${data.totals.patients} ${t.uniquePatients}`}
-              />
-              <StatCard
-                label={t.kpiCollected}
-                value={money(data.totals.grossCollectedEGP, currency)}
-                hint={`${t.collectionRate}: ${data.totals.collectionRatePercent}%`}
-                tone="gold"
-              />
-              <StatCard
-                label={t.kpiCaseCosts}
-                value={money(data.totals.caseCostsEGP ?? 0, currency)}
-                hint={`${t.rowAfterCosts}: ${money(data.totals.splitBasisEGP ?? 0, currency)}`}
-                tone="rose"
-              />
-              <StatCard
-                label={t.kpiClinic}
-                value={money(data.totals.clinicShareEGP, currency)}
-                hint={t.afterTeamReferrer}
-                tone="emerald"
-              />
-              <StatCard
-                label={t.kpiNewPatients}
-                value={data.totals.newPatients}
-                hint={`${t.avgCase}: ${money(data.totals.avgPaidPerVisitEGP, currency)}`}
-                className="col-span-2 lg:col-span-1"
-              />
-            </div>
+            {/* Primary KPIs — clinic share hero + supporting metrics */}
+            <section className="space-y-5">
+              <div>
+                <p className="text-sm font-medium text-secondary">{t.kpiClinic}</p>
+                <CountUp
+                  value={data.totals.clinicShareEGP}
+                  locale={locale}
+                  suffix={<span className="ms-2 text-base font-medium text-secondary sm:text-lg">{currency}</span>}
+                  durationMs={1200}
+                  className="mt-1 inline-block font-mono text-4xl font-semibold tracking-tight tabular-nums text-emerald-700 sm:text-5xl"
+                />
+                <p className="mt-2 text-xs text-muted">{t.afterTeamReferrer}</p>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 border-t border-[var(--border-subtle)] pt-4 sm:grid-cols-3">
+                <div>
+                  <p className="text-xs text-muted">{t.kpiVisits}</p>
+                  <CountUp
+                    value={data.totals.visits}
+                    locale={locale}
+                    durationMs={900}
+                    className="mt-1 inline-block font-mono text-xl font-semibold tabular-nums text-primary"
+                  />
+                  <p className="mt-0.5 text-[11px] text-muted">
+                    {data.totals.patients} {t.uniquePatients}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted">{t.kpiNewPatients}</p>
+                  <CountUp
+                    value={data.totals.newPatients}
+                    locale={locale}
+                    durationMs={950}
+                    className="mt-1 inline-block font-mono text-xl font-semibold tabular-nums text-primary"
+                  />
+                  <p className="mt-0.5 text-[11px] text-muted">
+                    {t.avgCase}: {money(data.totals.avgPaidPerVisitEGP, currency)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted">{t.kpiCollected}</p>
+                  <CountUp
+                    value={data.totals.grossCollectedEGP}
+                    locale={locale}
+                    suffix={<span className="ms-1 text-xs font-medium text-muted">{currency}</span>}
+                    durationMs={1050}
+                    className="mt-1 inline-block font-mono text-xl font-semibold tabular-nums text-emerald-700"
+                  />
+                  <p className="mt-0.5 text-[11px] text-muted">
+                    {t.collectionRate}: {data.totals.collectionRatePercent}%
+                  </p>
+                </div>
+              </div>
+            </section>
 
             <PageSection title={t.moneyFlow} description={t.moneyFlowHelp}>
               <div className="space-y-0 text-xs divide-y divide-[color-mix(in_srgb,var(--foreground)_8%,transparent)]">
                 <div className="flex items-center justify-between gap-3 py-2.5">
                   <span className="text-secondary">{t.rowCollected}</span>
-                  <span className="font-mono font-bold text-gold">
+                  <span className="font-mono font-semibold text-emerald-700">
                     {money(data.totals.grossCollectedEGP, currency)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-3 py-2.5">
                   <span className="text-secondary">{t.rowCaseCosts}</span>
-                  <span className="font-mono font-bold text-rose-500">
+                  <span className="font-mono font-bold text-rose-700">
                     −{money(data.totals.caseCostsEGP ?? 0, currency)}
                   </span>
                 </div>
@@ -387,10 +410,10 @@ export default function ReportsPage() {
                   </div>
                 )}
                 <div className="flex items-center justify-between gap-3 py-2.5 ps-3 sm:ps-5">
-                  <span className="font-semibold text-emerald-700">
+                  <span className="font-semibold text-primary">
                     {t.shareClinic}
                   </span>
-                  <span className="font-mono font-bold text-emerald-600">
+                  <span className="font-mono font-bold text-emerald-700">
                     {money(data.totals.clinicShareEGP, currency)}
                   </span>
                 </div>
@@ -433,7 +456,7 @@ export default function ReportsPage() {
                             <td className="py-2.5 pe-3 font-mono text-end text-primary">
                               {c.paidEGP.toLocaleString()}
                             </td>
-                            <td className="py-2.5 pe-3 font-mono text-end text-rose-500">
+                            <td className="py-2.5 pe-3 font-mono text-end text-secondary">
                               {c.caseCostEGP > 0 ? c.caseCostEGP.toLocaleString() : "—"}
                             </td>
                             <td className="py-2.5 pe-3 text-muted max-w-[120px] truncate">
@@ -451,7 +474,7 @@ export default function ReportsPage() {
                             <td className="py-2.5 pe-3 font-mono text-end text-secondary">
                               {c.referralEGP > 0 ? c.referralEGP.toLocaleString() : "—"}
                             </td>
-                            <td className="py-2.5 font-mono text-end font-semibold text-emerald-600">
+                            <td className="py-2.5 font-mono text-end font-semibold text-gold">
                               {c.clinicEGP.toLocaleString()}
                             </td>
                           </tr>
@@ -465,7 +488,7 @@ export default function ReportsPage() {
                           <td className="py-3 pe-3 font-mono text-end text-gold">
                             {data.totals.grossCollectedEGP.toLocaleString()}
                           </td>
-                          <td className="py-3 pe-3 font-mono text-end text-rose-500">
+                          <td className="py-3 pe-3 font-mono text-end text-secondary">
                             {(data.totals.caseCostsEGP ?? 0).toLocaleString()}
                           </td>
                           <td className="py-3 pe-3" />
@@ -483,7 +506,7 @@ export default function ReportsPage() {
                               ? data.totals.referralShareEGP.toLocaleString()
                               : "—"}
                           </td>
-                          <td className="py-3 font-mono text-end text-emerald-600">
+                          <td className="py-3 font-mono text-end text-gold">
                             {data.totals.clinicShareEGP.toLocaleString()}
                           </td>
                         </tr>
@@ -495,7 +518,7 @@ export default function ReportsPage() {
                     {(data.cases ?? []).map((c) => (
                       <div
                         key={c.visitId}
-                        className="rounded-xl glass px-3 py-3 space-y-2 text-xs"
+                        className="rounded-lg border border-[var(--border-subtle)] bg-white px-3 py-3 space-y-2 text-xs"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
@@ -512,7 +535,7 @@ export default function ReportsPage() {
                         </div>
                         <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[10px]">
                           <span className="text-muted">{t.colCost}</span>
-                          <span className="font-mono text-end text-rose-500">
+                          <span className="font-mono text-end text-secondary">
                             {c.caseCostEGP > 0
                               ? `${c.caseCostEGP.toLocaleString()} ${currency}${
                                   c.caseCostNote ? ` · ${c.caseCostNote}` : ""
@@ -545,16 +568,16 @@ export default function ReportsPage() {
                               </span>
                             </>
                           )}
-                          <span className="text-muted font-semibold text-emerald-700">
+                          <span className="text-muted font-semibold text-primary">
                             {t.colClinic} {c.orgPercent}%
                           </span>
-                          <span className="font-mono text-end font-bold text-emerald-600">
+                          <span className="font-mono text-end font-bold text-gold">
                             {money(c.clinicEGP, currency)}
                           </span>
                         </div>
                       </div>
                     ))}
-                    <div className="rounded-xl border border-[#caa95a]/30 bg-[color-mix(in_srgb,#caa95a_8%,transparent)] px-3 py-3 space-y-1 text-xs">
+                    <div className="rounded-lg border border-[var(--gold-primary)]/40 bg-white px-3 py-3 space-y-1 text-xs">
                       <span className="font-semibold text-primary block">{t.colTotal}</span>
                       <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[10px]">
                         <span className="text-muted">{t.colPaid}</span>
@@ -562,7 +585,7 @@ export default function ReportsPage() {
                           {money(data.totals.grossCollectedEGP, currency)}
                         </span>
                         <span className="text-muted">{t.colCost}</span>
-                        <span className="font-mono text-end text-rose-500">
+                        <span className="font-mono text-end text-secondary">
                           {money(data.totals.caseCostsEGP ?? 0, currency)}
                         </span>
                         <span className="text-muted">{t.colAfterCosts}</span>
@@ -578,7 +601,7 @@ export default function ReportsPage() {
                           {money(data.totals.assistantShareEGP, currency)}
                         </span>
                         <span className="text-muted font-semibold">{t.shareClinic}</span>
-                        <span className="font-mono text-end font-bold text-emerald-600">
+                        <span className="font-mono text-end font-bold text-gold">
                           {money(data.totals.clinicShareEGP, currency)}
                         </span>
                       </div>
@@ -621,17 +644,17 @@ export default function ReportsPage() {
                           </span>
                         </div>
                         <div className="text-end shrink-0">
-                          <span className="font-mono font-bold text-gold">
+                          <span className="font-mono font-semibold text-primary">
                             {s.visitCount} {t.cases} ({s.percentOfVisits}%)
                           </span>
                         </div>
                       </div>
-                      <div className="h-2 w-full rounded-full glass overflow-hidden">
+                      <div className="h-1.5 w-full rounded-full bg-[var(--border-subtle)] overflow-hidden">
                         <div
                           className={`h-full rounded-full ${
                             s.isOwnedChannel
-                              ? "bg-gradient-to-r from-[#caa95a] to-[#dfbf70]"
-                              : "bg-gradient-to-r from-slate-400 to-slate-500"
+                              ? "bg-[var(--gold-primary)]"
+                              : "bg-neutral-800"
                           }`}
                           style={{ width: `${Math.min(100, s.percentOfVisits)}%` }}
                         />
@@ -677,13 +700,13 @@ export default function ReportsPage() {
                       <div key={proc.name} className="space-y-1 text-xs">
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-medium text-primary truncate">{proc.name}</span>
-                          <span className="font-mono text-gold shrink-0">
+                          <span className="font-mono text-secondary shrink-0">
                             {proc.count}× · {money(proc.revenueEGP, currency)} ({proc.percentOfRevenue}%)
                           </span>
                         </div>
-                        <div className="h-2 w-full rounded-full glass overflow-hidden">
+                        <div className="h-1.5 w-full rounded-full bg-[var(--border-subtle)] overflow-hidden">
                           <div
-                            className="h-full bg-gradient-to-r from-[#caa95a] to-[#dfbf70] rounded-full"
+                            className="h-full bg-[var(--gold-primary)] rounded-full"
                             style={{
                               width: `${Math.min(100, (proc.revenueEGP / maxProcRevenue) * 100)}%`,
                             }}
@@ -708,11 +731,11 @@ export default function ReportsPage() {
                 {data.byDoctor.length === 0 ? (
                   <p className="py-8 text-center text-xs text-muted">{t.empty}</p>
                 ) : (
-                  <div className="space-y-3">
+                  <div className="divide-y divide-[var(--border-subtle)]">
                     {data.byDoctor.map((d) => (
                       <div
                         key={d.doctorId}
-                        className="flex items-center justify-between gap-3 rounded-xl glass px-3 py-2.5 text-xs"
+                        className="flex items-center justify-between gap-3 py-2.5 text-xs first:pt-0 last:pb-0"
                       >
                         <div>
                           <span className="font-semibold text-primary block">{d.name}</span>
@@ -721,7 +744,7 @@ export default function ReportsPage() {
                           </span>
                         </div>
                         <div className="text-end">
-                          <span className="font-mono font-bold text-gold block">
+                          <span className="font-mono font-semibold text-primary block">
                             {money(d.paidEGP, currency)}
                           </span>
                           <span className="text-[10px] text-muted">
@@ -744,7 +767,7 @@ export default function ReportsPage() {
                     <div key={d.date} className="grid grid-cols-12 gap-2 items-center text-xs">
                       <span className="col-span-3 sm:col-span-2 font-mono text-secondary">{d.date}</span>
                       <div className="col-span-6 sm:col-span-7">
-                        <div className="h-2 w-full rounded-full glass overflow-hidden">
+                        <div className="h-1.5 w-full rounded-full bg-[var(--border-subtle)] overflow-hidden">
                           <div
                             className="h-full rounded-full bg-[#caa95a]"
                             style={{ width: `${(d.visits / maxDayVisits) * 100}%` }}
@@ -764,7 +787,7 @@ export default function ReportsPage() {
               <PageSection title={t.monthlyProductivity}>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   {data.byMonth.map((m) => (
-                    <div key={m.month} className="rounded-xl glass px-3 py-3 text-xs space-y-1">
+                    <div key={m.month} className="rounded-lg border border-[var(--border-subtle)] bg-white px-3 py-3 text-xs space-y-1">
                       <span className="font-mono font-semibold text-secondary">{m.month}</span>
                       <span className="block text-lg font-mono font-bold text-primary">
                         {m.visits} {t.visitsLabel}
@@ -780,7 +803,7 @@ export default function ReportsPage() {
             )}
 
             {data.totals.outstandingEGP > 0 && (
-              <div className="rounded-2xl border border-rose-500/30 bg-rose-50 px-4 py-3 text-xs text-rose-700">
+              <div className="rounded-2xl border border-[var(--gold-primary)]/40 bg-white px-4 py-3 text-xs text-primary">
                 {t.outstandingHint}:{" "}
                 <strong>{money(data.totals.outstandingEGP, currency)}</strong>
               </div>

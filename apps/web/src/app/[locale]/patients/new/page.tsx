@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { AppShell } from "../../../../components/layout/AppShell";
 import { PageHeader } from "../../../../components/layout/PageHeader";
@@ -185,7 +184,7 @@ export default function NewPatientPage() {
 
           <div className="glass-card rounded-2xl p-5 sm:p-6 space-y-4">
             <div className="flex items-center gap-2 pb-3 border-b glass-divider/60">
-              <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-amber-500/20 text-xs font-bold text-amber-400">
+              <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#caa95a]/15 text-xs font-bold text-gold">
                 2
               </div>
               <h2 className="text-sm font-semibold text-primary">{dict.patientNew.step2Title}</h2>
@@ -199,7 +198,7 @@ export default function NewPatientPage() {
                     type="button"
                     onClick={() => setHasAllergies(!hasAllergies)}
                     className={`text-xs font-semibold transition-colors ${
-                      hasAllergies ? "text-rose-400" : "text-muted hover:text-secondary"
+                      hasAllergies ? "text-rose-700" : "text-muted hover:text-secondary"
                     }`}
                   >
                     {hasAllergies
@@ -225,7 +224,7 @@ export default function NewPatientPage() {
                     type="button"
                     onClick={() => setHasSystemicConditions(!hasSystemicConditions)}
                     className={`text-xs font-semibold transition-colors ${
-                      hasSystemicConditions ? "text-amber-400" : "text-muted hover:text-secondary"
+                      hasSystemicConditions ? "text-gold" : "text-muted hover:text-secondary"
                     }`}
                   >
                     {hasSystemicConditions
@@ -268,7 +267,7 @@ export default function NewPatientPage() {
 
           <div className="glass-card rounded-2xl p-5 sm:p-6 space-y-4">
             <div className="flex items-center gap-2 pb-3 border-b glass-divider/60">
-              <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-emerald-500/20 text-xs font-bold text-emerald-400">
+              <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#caa95a]/15 text-xs font-bold text-gold">
                 3
               </div>
               <h2 className="text-sm font-semibold text-primary">{dict.patientNew.step3Title}</h2>
@@ -299,7 +298,7 @@ export default function NewPatientPage() {
 
           <div className="flex flex-col items-end gap-2 pt-2">
             {submitError ? (
-              <p className="w-full text-xs text-rose-400 text-end" role="alert">
+              <p className="w-full text-xs text-rose-700 text-end" role="alert">
                 {submitError}
               </p>
             ) : null}

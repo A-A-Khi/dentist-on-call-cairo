@@ -277,7 +277,7 @@ function NewVisitPageContent() {
               subtitle={`${dict.visitNew.patientContext}: ${patient.fullName} (${patient.code})${patient.assignedDoctor ? ` • ${dict.patients.table.assignedDoctor}: ${patient.assignedDoctor}` : ""}`}
             />
 
-            <nav className="form-step-tabs sticky top-0 z-20 -mx-1 px-1 py-2 bg-[color-mix(in_srgb,var(--bg-main)_88%,transparent)] backdrop-blur-md" aria-label="Visit steps">
+            <nav className="form-step-tabs sticky top-0 z-20 -mx-1 px-1 py-2 bg-[var(--bg-main)]" aria-label="Visit steps">
               {formSteps.map((step, index) => (
                 <button
                   key={step.id}
@@ -307,7 +307,7 @@ function NewVisitPageContent() {
 
               {patient.medicalAlerts.length > 0 && (
                 <div className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-50 px-3 py-2 text-xs text-rose-700">
-                  <svg className="h-4 w-4 shrink-0 text-rose-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <svg className="h-4 w-4 shrink-0 text-rose-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                   </svg>
                   <span>{patient.medicalAlerts.join(", ")}</span>
@@ -534,7 +534,7 @@ function NewVisitPageContent() {
                         <button
                           type="button"
                           onClick={() => removeProcedure(p.id)}
-                          className="rounded p-1 text-muted hover:text-rose-400 transition-colors"
+                          className="rounded p-1 text-muted hover:text-rose-700 transition-colors"
                           title={locale === "ar" ? "حذف الإجراء" : "Remove"}
                         >
                           <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -579,7 +579,7 @@ function NewVisitPageContent() {
                             step={50}
                             value={p.cost}
                             onChange={(e) => updateProcedure(p.id, { cost: Number(e.target.value) || 0 })}
-                            className="w-full rounded-lg glass px-3 py-1.5 text-xs text-primary font-mono font-bold focus:border-[#caa95a] focus:outline-none text-emerald-400"
+                            className="w-full rounded-lg glass px-3 py-1.5 text-xs text-primary font-mono font-bold focus:border-[#caa95a] focus:outline-none text-primary"
                           />
                         </div>
                       </div>
@@ -602,7 +602,7 @@ function NewVisitPageContent() {
                     </span>
                   }
                 >
-                  <div className="rounded-2xl border border-[#caa95a]/40 bg-gradient-to-br from-[#caa95a]/10 via-white to-slate-50 p-4 space-y-3">
+                  <div className="rounded-2xl border border-[#caa95a]/40 bg-[#fafafa] p-4 space-y-3">
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
@@ -623,7 +623,7 @@ function NewVisitPageContent() {
                         <span className="text-[11px] text-secondary">{dict.visitNew.remainingBalance}</span>
                         <span
                           className={`text-lg font-mono font-bold ${
-                            remainingBalance > 0 ? "text-rose-500" : "text-emerald-600"
+                            remainingBalance > 0 ? "text-rose-700" : "text-primary"
                           }`}
                         >
                           {remainingBalance.toLocaleString()} {dict.patientProfile.currency}
@@ -681,7 +681,7 @@ function NewVisitPageContent() {
                     </p>
 
                     {clampedPaid > 0 && (
-                      <div className="rounded-xl border border-[#caa95a]/25 bg-white/60 px-3 py-2 space-y-1.5">
+                      <div className="rounded-xl border border-[#caa95a]/25 bg-white px-3 py-2 space-y-1.5">
                         <p className="text-[11px] font-semibold text-secondary">{dict.visitNew.splitPreview}</p>
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
                           <div>
@@ -709,7 +709,7 @@ function NewVisitPageContent() {
                           </div>
                           <div>
                             <span className="text-muted block">{dict.patientProfile.shareOrg}</span>
-                            <span className="font-mono font-semibold text-emerald-600">
+                            <span className="font-mono font-semibold text-primary">
                               {orgShareEGP.toLocaleString()} {dict.patientProfile.currency}
                             </span>
                           </div>
@@ -750,10 +750,10 @@ function NewVisitPageContent() {
           </div>
 
       {/* Sticky Bottom Action Bar */}
-      <div className="fixed bottom-16 md:bottom-0 inset-x-0 z-30 border-t glass-divider bg-[#f4f6fb]/95 px-4 py-3 backdrop-blur-md">
+      <div className="fixed bottom-16 md:bottom-0 inset-x-0 z-30 border-t glass-divider bg-white px-4 py-3">
         <div className="max-w-4xl mx-auto space-y-2">
           {saveError && (
-            <p className="text-xs text-rose-600 font-medium">{saveError}</p>
+            <p className="text-xs text-rose-700 font-medium">{saveError}</p>
           )}
           <div className="flex items-center justify-between gap-4">
           <div className="text-xs">

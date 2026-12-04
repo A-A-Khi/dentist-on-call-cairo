@@ -30,17 +30,17 @@ export default function LoginPage() {
 
   const t = {
     brandTag: isArabic ? "القاهرة — بوابة العمليات السريرية" : "Cairo — Clinical Operations Portal",
-    title: isArabic ? "تسجيل الدخول إلى حسابك" : "Sign In to Your Account",
+    title: isArabic ? "تسجيل الدخول" : "Sign in",
     subtitle: isArabic
-      ? "مخصص للكوادر الطبية والإدارية المصرح لها فقط"
-      : "Authorized clinical staff and administrators only",
-    email: isArabic ? "البريد الإلكتروني" : "Email Address",
+      ? "للكوادر الطبية والإدارية المصرح لها فقط"
+      : "Authorized clinical and admin staff only",
+    email: isArabic ? "البريد الإلكتروني" : "Email address",
     password: isArabic ? "كلمة المرور" : "Password",
     rememberMe: isArabic ? "تذكر هذه الجلسة" : "Remember this session",
     forgotPassword: isArabic ? "نسيت كلمة المرور؟" : "Forgot password?",
     showPassword: isArabic ? "إظهار" : "Show",
     hidePassword: isArabic ? "إخفاء" : "Hide",
-    signIn: isArabic ? "تسجيل الدخول" : "Sign In",
+    signIn: isArabic ? "تسجيل الدخول" : "Sign in",
     signingIn: isArabic ? "جاري التحقق..." : "Authenticating...",
     invalidCredentials: isArabic
       ? "البريد الإلكتروني أو كلمة المرور غير صحيحة."
@@ -49,8 +49,8 @@ export default function LoginPage() {
       ? "محاولات تسجيل دخول كثيرة غير ناجحة. يرجى الانتظار."
       : "Too many failed attempts. Please wait before trying again.",
     securityNotice: isArabic
-      ? "نظام بيانات طبية محمي. جميع العمليات مسجلة وتخضع للمراجعة والتدقيق."
-      : "Protected clinical information system. All access is logged and audited.",
+      ? "نظام بيانات طبية محمي. جميع العمليات مسجلة للمراجعة."
+      : "Protected clinical system. All access is logged and audited.",
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -83,23 +83,23 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="relative flex min-h-screen flex-col items-center justify-center p-4 selection:bg-[#caa95a] selection:text-[#1a1408]">
+    <main className="relative flex min-h-screen flex-col items-center justify-center p-4 selection:bg-[#caa95a] selection:text-[#0a0a0a]">
       <GlassBackground />
 
       <div className="absolute top-6 end-6 z-20 animate-fade-in">
         <LanguageSwitcher currentLocale={locale} />
       </div>
 
-      <div className="relative z-10 w-full max-w-md space-y-6 animate-fade-in-up">
-        <div className="text-center space-y-4">
+      <div className="relative z-10 w-full max-w-md space-y-8 animate-fade-in-up">
+        <div className="text-center space-y-3">
           <BrandLogo variant="login" priority className="animate-soft-scale-in" />
-          <p className="text-xs text-secondary">{t.brandTag}</p>
+          <p className="text-sm text-secondary">{t.brandTag}</p>
         </div>
 
-        <Card variant="gold-bordered" className="p-8 stagger-2 animate-fade-in-up">
+        <Card variant="gold-bordered" className="p-7 sm:p-8 stagger-2 animate-fade-in-up">
           <div className="mb-6 space-y-1">
-            <h2 className="text-lg font-semibold text-primary">{t.title}</h2>
-            <p className="text-xs text-muted">{t.subtitle}</p>
+            <h1 className="text-xl font-semibold tracking-tight text-primary">{t.title}</h1>
+            <p className="text-sm text-muted">{t.subtitle}</p>
           </div>
 
           {errorMessage && (
@@ -133,7 +133,7 @@ export default function LoginPage() {
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
-                  className="rounded-lg px-2 py-1 text-[11px] font-medium text-gold hover:bg-[#caa95a]/10 transition-colors"
+                  className="rounded-lg px-2 py-1 text-xs font-medium text-gold hover:bg-[#caa95a]/10 transition-colors"
                   aria-label={showPassword ? t.hidePassword : t.showPassword}
                 >
                   {showPassword ? t.hidePassword : t.showPassword}
@@ -141,13 +141,13 @@ export default function LoginPage() {
               }
             />
 
-            <div className="flex items-center justify-between text-xs pt-1">
+            <div className="flex items-center justify-between text-sm pt-1">
               <label className="flex items-center gap-2 cursor-pointer text-secondary hover:text-primary">
                 <input
                   type="checkbox"
                   checked={rememberMe}
                   onChange={(e) => setRememberMe(e.target.checked)}
-                  className="rounded border-slate-200 glass-input text-gold focus:ring-[#caa95a]"
+                  className="rounded border-black/20 text-gold focus:ring-[#caa95a]"
                 />
                 <span>{t.rememberMe}</span>
               </label>
@@ -172,7 +172,7 @@ export default function LoginPage() {
           </form>
         </Card>
 
-        <p className="text-center text-[11px] leading-relaxed text-muted px-4 stagger-3 animate-fade-in-up">
+        <p className="text-center text-xs leading-relaxed text-muted px-4 stagger-3 animate-fade-in-up">
           {t.securityNotice}
         </p>
       </div>

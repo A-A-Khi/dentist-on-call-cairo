@@ -1,6 +1,7 @@
 "use client";
 
 import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { AppShell } from "../../../components/layout/AppShell";
 import { PageHeader } from "../../../components/layout/PageHeader";
@@ -29,10 +30,10 @@ function calendarWindow(): { from: string; to: string } {
   return { from: toIsoDate(from), to: toIsoDate(to) };
 }
 
-function statusBadgeVariant(status: string): "gold" | "emerald" | "amber" | "rose" | "neutral" {
+function statusBadgeVariant(status: string): "gold" | "amber" | "rose" | "neutral" {
   switch (status) {
     case "COMPLETED":
-      return "emerald";
+      return "neutral";
     case "CONFIRMED":
       return "gold";
     case "CANCELLED":
@@ -48,34 +49,37 @@ function statusBadgeVariant(status: string): "gold" | "emerald" | "amber" | "ros
 function statusAccent(status: string): string {
   switch (status) {
     case "COMPLETED":
-      return "from-emerald-400 to-emerald-600";
+      return "bg-black";
     case "CONFIRMED":
-      return "from-[#dfbf70] to-[#99782a]";
+      return "bg-[#caa95a]";
     case "CANCELLED":
     case "NO_SHOW":
-      return "from-rose-400 to-rose-600";
+      return "bg-[#9f1239]/70";
     case "PENDING":
-      return "from-amber-400 to-amber-600";
+      return "bg-[#caa95a]/45";
     default:
-      return "from-slate-300 to-slate-500";
+      return "bg-black/20";
   }
 }
 
 function statusDot(status: string): string {
   switch (status) {
     case "COMPLETED":
-      return "bg-emerald-500";
+      return "bg-black";
     case "CONFIRMED":
       return "bg-[#caa95a]";
     case "CANCELLED":
     case "NO_SHOW":
-      return "bg-rose-500";
+      return "bg-[#9f1239]";
     case "PENDING":
-      return "bg-amber-500";
+      return "bg-[#caa95a]/50";
     default:
-      return "bg-slate-400";
+      return "bg-black/25";
   }
 }
+
+const fieldClass =
+  "rounded-xl border border-black/10 bg-white px-3 py-1.5 text-xs text-primary focus:border-[#caa95a] focus:outline-none";
 
 function initials(name: string): string {
   return name
@@ -387,43 +391,69 @@ function CalendarPageContent() {
   function renderAppointmentActions(appt: Appointment) {
     return (
       <div className="flex flex-wrap items-center justify-end gap-1.5">
-        <ButtonLink href={`/${locale}/patients/${appt.patientCode}`} variant="secondary" size="xs">
-          {dict.patients.table.viewChart}
-        </ButtonLink>
+        {appt.status === "COMPLETED" ? (
+          <span className="inline-flex items-center text-[11px] font-semibold text-secondary">
+            {dict.calendar.visitCompleted}
+          </span>
+        ) : null}
         {canStartVisit(appt.status) ? (
           <ButtonLink href={visitStartHref(appt)} variant="primary" size="xs">
             {dict.calendar.startVisit}
           </ButtonLink>
-        ) : appt.status === "COMPLETED" ? (
-          <span className="inline-flex items-center rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
-            {dict.calendar.visitCompleted}
-          </span>
-        ) : null}
+        ) : (
+          <ButtonLink href={`/${locale}/patients/${appt.patientCode}`} variant="secondary" size="xs">
+            {dict.patients.table.viewChart}
+          </ButtonLink>
+        )}
         {isAdmin ? (
-          <>
-            <Button
-              type="button"
-              variant="danger-soft"
-              size="xs"
-              onClick={() => {
-                setDeleteError("");
-                setPendingDelete({ type: "reservation", appointment: appt });
-              }}
+          <details className="relative">
+            <summary
+              aria-label={isAr ? "المزيد" : "More actions"}
+              className="flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-lg border border-black/10 bg-white text-secondary hover:border-[#caa95a]/60 hover:text-primary [&::-webkit-details-marker]:hidden"
             >
-              {dict.calendar.deleteReservation}
-            </Button>
-            <Button
-              type="button"
-              variant="danger-soft"
-              size="xs"
-              onClick={() => {
-                setDeleteError("");
-                setPendingDelete({ type: "patient", appointment: appt });
-              }}
-            >
-              {dict.calendar.deletePatient}
-            </Button>
-          </>
+              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+                <circle cx="5" cy="12" r="1.6" />
+                <circle cx="12" cy="12" r="1.6" />
+                <circle cx="19" cy="12" r="1.6" />
+              </svg>
+            </summary>
+            <div className="absolute end-0 z-20 mt-1 flex min-w-[11rem] flex-col gap-0.5 rounded-xl border border-black/10 bg-white p-1 shadow-lg">
+              {canStartVisit(appt.status) ? (
+                <Link
+                  href={`/${locale}/patients/${appt.patientCode}`}
+                  className="rounded-lg px-3 py-2 text-start text-xs font-medium text-primary hover:bg-black/[0.04]"
+                >
+                  {dict.patients.table.viewChart}
+                </Link>
+              ) : null}
+              <button
+                type="button"
+                className="rounded-lg px-3 py-2 text-start text-xs font-medium text-[#9f1239] hover:bg-[#9f1239]/[0.06]"
+                onClick={(e) => {
+                  e.currentTarget.closest("details")?.removeAttribute("open");
+                  setDeleteError("");
+                  setPendingDelete({ type: "reservation", appointment: appt });
+                }}
+              >
+                {dict.calendar.deleteReservation}
+              </button>
+              <button
+                type="button"
+                className="rounded-lg px-3 py-2 text-start text-xs font-medium text-[#9f1239] hover:bg-[#9f1239]/[0.06]"
+                onClick={(e) => {
+                  e.currentTarget.closest("details")?.removeAttribute("open");
+                  setDeleteError("");
+                  setPendingDelete({ type: "patient", appointment: appt });
+                }}
+              >
+                {dict.calendar.deletePatient}
+              </button>
+            </div>
+          </details>
+        ) : canStartVisit(appt.status) ? (
+          <ButtonLink href={`/${locale}/patients/${appt.patientCode}`} variant="ghost" size="xs">
+            {dict.patients.table.viewChart}
+          </ButtonLink>
         ) : null}
       </div>
     );
@@ -433,20 +463,18 @@ function CalendarPageContent() {
     return (
       <div
         key={appt.id}
-        className="relative overflow-hidden rounded-xl glass-elevated px-3 py-2.5 transition-all hover:shadow-md hover:shadow-[#caa95a]/10"
+        className="relative rounded-xl border border-black/10 bg-white px-3 py-2.5 transition-colors hover:border-[#caa95a]/50"
       >
-        <div className={`absolute inset-y-0 start-0 w-1 bg-gradient-to-b ${statusAccent(appt.status)}`} />
+        <div className={`absolute inset-y-2 start-0 w-0.5 rounded-full ${statusAccent(appt.status)}`} />
         <div className="ps-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-start gap-2.5 min-w-0">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-[#dfbf70] via-[#caa95a] to-[#99782a] text-[10px] font-bold text-on-gold">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-black text-[10px] font-bold text-[#dfbf70]">
               {initials(appt.patientName)}
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="font-semibold text-sm text-primary truncate">{appt.patientName}</span>
-                <span className="font-mono text-[10px] text-gold bg-[#caa95a]/10 px-1.5 py-0.5 rounded border border-[#caa95a]/20">
-                  {appt.patientCode}
-                </span>
+                <span className="font-mono text-[10px] text-secondary">{appt.patientCode}</span>
                 <Badge variant={statusBadgeVariant(appt.status)} size="sm">
                   {appt.status}
                 </Badge>
@@ -519,7 +547,7 @@ function CalendarPageContent() {
         </div>
 
         {/* Controls */}
-        <div className="glass-card rounded-2xl p-3">
+        <div className="rounded-2xl border border-black/10 bg-white p-3">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-center gap-2 min-w-0">
               <Button
@@ -539,22 +567,9 @@ function CalendarPageContent() {
                   />
                 </svg>
               </Button>
-              <div className="min-w-0 flex-1 rounded-xl bg-gradient-to-r from-[#dfbf70]/20 via-[#caa95a]/10 to-transparent px-3 py-2 border border-[#caa95a]/25">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-gold">
-                  {currentView === "Week"
-                    ? isAr
-                      ? "الأسبوع"
-                      : "Week"
-                    : currentView === "Month"
-                      ? isAr
-                        ? "الشهر"
-                        : "Month"
-                      : isAr
-                        ? "اليوم المحدد"
-                        : "Selected day"}
-                </p>
-                <p className="truncate text-sm font-bold text-primary">{formattedDate}</p>
-              </div>
+              <p className="min-w-0 flex-1 truncate px-2 text-center text-sm font-bold text-primary sm:text-start">
+                {formattedDate}
+              </p>
               <Button
                 type="button"
                 variant="secondary"
@@ -574,7 +589,7 @@ function CalendarPageContent() {
               </Button>
               <Button
                 type="button"
-                variant="accent"
+                variant="ghost"
                 size="xs"
                 onClick={() => setSelectedDate(todayKey)}
                 className="hidden sm:inline-flex shrink-0"
@@ -588,13 +603,13 @@ function CalendarPageContent() {
                 type="date"
                 value={selectedDate}
                 onChange={(e) => setSelectedDate(e.target.value)}
-                className="glass rounded-xl px-3 py-1.5 text-xs text-primary focus:border-[#caa95a] focus:outline-none"
+                className={fieldClass}
               />
               {isAdmin ? (
                 <select
                   value={selectedDoctor}
                   onChange={(e) => setSelectedDoctor(e.target.value)}
-                  className="glass rounded-xl px-3 py-1.5 text-xs text-primary focus:border-[#caa95a] focus:outline-none"
+                  className={fieldClass}
                 >
                   <option value="ALL">
                     {dict.calendar.filterDoctor}: {isAr ? "الكل" : "All"}
@@ -607,15 +622,18 @@ function CalendarPageContent() {
                 </select>
               ) : null}
 
-              <div className="flex items-center gap-1 glass rounded-xl p-1">
+              <div className="flex items-center gap-0.5 rounded-xl border border-black/10 bg-white p-0.5">
                 {(["Day", "Week", "Month", "Agenda"] as const).map((view) => (
-                  <Button
+                  <button
                     key={view}
                     type="button"
-                    size="xs"
-                    variant={currentView === view ? "primary" : "ghost"}
                     onClick={() => setCurrentView(view)}
-                    className="whitespace-nowrap"
+                    aria-pressed={currentView === view}
+                    className={`h-8 whitespace-nowrap rounded-lg px-3 text-xs font-medium transition-colors ${
+                      currentView === view
+                        ? "bg-black text-white"
+                        : "text-secondary hover:bg-black/[0.04] hover:text-primary"
+                    }`}
                   >
                     {view === "Day"
                       ? dict.calendar.views.day
@@ -624,7 +642,7 @@ function CalendarPageContent() {
                         : view === "Month"
                           ? dict.calendar.views.month
                           : dict.calendar.views.agenda}
-                  </Button>
+                  </button>
                 ))}
               </div>
             </div>
@@ -632,12 +650,9 @@ function CalendarPageContent() {
         </div>
 
         {/* Main calendar body */}
-        <div className="glass-card rounded-2xl overflow-hidden shadow-xl">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b glass-divider/60 px-4 py-3">
+        <div className="rounded-2xl border border-black/10 bg-white overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/[0.08] px-4 py-3">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-gold">
-                {isAr ? "الجدول" : "Schedule"}
-              </p>
               <h2 className="text-sm font-bold text-primary">
                 {currentView === "Day"
                   ? isAr
@@ -690,7 +705,7 @@ function CalendarPageContent() {
                   </div>
                 </div>
               ) : (
-                <div className="divide-y divide-slate-200/60 dark:divide-white/5">
+                <div className="divide-y divide-black/[0.06]">
                   {visibleHours.map((hour) => {
                     const slot = hourToSlotLabel(hour);
                     const slotAppointments = appointmentsByHour.get(hour) ?? [];
@@ -724,7 +739,7 @@ function CalendarPageContent() {
                               <button
                                 type="button"
                                 onClick={() => openBooking(slot)}
-                                className="w-full rounded-lg border border-dashed border-slate-300/70 px-3 py-1.5 text-start text-[11px] text-secondary hover:border-[#caa95a]/50 hover:bg-[#caa95a]/5 hover:text-gold"
+                                className="w-full rounded-lg border border-dashed border-black/15 px-3 py-1.5 text-start text-[11px] text-secondary hover:border-[#caa95a]/60 hover:text-gold"
                               >
                                 {dict.calendar.chairAvailable}
                               </button>
@@ -741,7 +756,7 @@ function CalendarPageContent() {
 
           {currentView === "Week" ? (
             <div className="overflow-x-auto">
-              <div className="grid grid-cols-7 min-w-[52rem] divide-x divide-slate-200/60 dark:divide-white/5">
+              <div className="grid grid-cols-7 min-w-[52rem] divide-x divide-black/[0.06]">
                 {weekDays.map((day) => {
                   const key = toDateKey(day);
                   const list = weekAppointmentsByDate.get(key) ?? [];
@@ -752,12 +767,12 @@ function CalendarPageContent() {
                       <button
                         type="button"
                         onClick={() => selectDayAndShow(key)}
-                        className={`sticky top-0 z-10 border-b glass-divider/60 px-2 py-2 text-center transition-colors ${
+                        className={`sticky top-0 z-10 border-b border-black/[0.08] px-2 py-2 text-center transition-colors ${
                           isSelected
-                            ? "bg-[#caa95a]/15"
+                            ? "bg-[#caa95a]/12"
                             : isToday
-                              ? "bg-[#caa95a]/8"
-                              : "bg-white/40 dark:bg-white/5"
+                              ? "bg-[#caa95a]/[0.06]"
+                              : "bg-[#fafafa]"
                         }`}
                       >
                         <p className="text-[10px] font-semibold uppercase text-secondary">
@@ -765,7 +780,7 @@ function CalendarPageContent() {
                         </p>
                         <p
                           className={`mx-auto mt-0.5 flex h-7 w-7 items-center justify-center rounded-full text-sm font-bold ${
-                            isToday ? "bg-gradient-to-br from-[#dfbf70] to-[#99782a] text-on-gold" : "text-primary"
+                            isToday ? "bg-black text-white" : "text-primary"
                           }`}
                         >
                           {day.getDate()}
@@ -779,7 +794,7 @@ function CalendarPageContent() {
                           <button
                             type="button"
                             onClick={() => openBooking("10:00 AM", key)}
-                            className="w-full rounded-lg border border-dashed border-slate-300/60 px-1.5 py-3 text-[10px] text-secondary hover:border-[#caa95a]/40 hover:text-gold"
+                            className="w-full rounded-lg border border-dashed border-black/15 px-1.5 py-3 text-[10px] text-secondary hover:border-[#caa95a]/60 hover:text-gold"
                           >
                             {isAr ? "+ حجز" : "+ Book"}
                           </button>
@@ -789,7 +804,7 @@ function CalendarPageContent() {
                               key={appt.id}
                               type="button"
                               onClick={() => selectDayAndShow(key)}
-                              className="w-full rounded-lg glass-elevated px-1.5 py-1.5 text-start hover:ring-1 hover:ring-[#caa95a]/40"
+                              className="w-full rounded-lg border border-black/10 bg-white px-1.5 py-1.5 text-start hover:border-[#caa95a]/60"
                             >
                               <div className="flex items-center gap-1">
                                 <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${statusDot(appt.status)}`} />
@@ -835,16 +850,16 @@ function CalendarPageContent() {
                       onClick={() => selectDayAndShow(key)}
                       className={`min-h-[4.5rem] sm:min-h-[5.5rem] rounded-xl p-1.5 text-start transition-colors border ${
                         isSelected
-                          ? "border-[#caa95a]/60 bg-[#caa95a]/15"
+                          ? "border-[#caa95a] bg-[#caa95a]/10"
                           : inMonth
-                            ? "border-transparent glass hover:border-[#caa95a]/30"
-                            : "border-transparent opacity-40 hover:opacity-70"
+                            ? "border-black/10 bg-white hover:border-[#caa95a]/50"
+                            : "border-transparent bg-[#fafafa] opacity-50 hover:opacity-80"
                       }`}
                     >
                       <span
                         className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${
                           isToday
-                            ? "bg-gradient-to-br from-[#dfbf70] to-[#99782a] text-on-gold"
+                            ? "bg-black text-white"
                             : "text-primary"
                         }`}
                       >
@@ -854,7 +869,7 @@ function CalendarPageContent() {
                         {list.slice(0, 3).map((appt) => (
                           <div
                             key={appt.id}
-                            className="flex items-center gap-1 rounded px-1 py-0.5 bg-[#caa95a]/10"
+                            className="flex items-center gap-1 rounded px-1 py-0.5 bg-[#fafafa]"
                           >
                             <span className={`h-1 w-1 rounded-full shrink-0 ${statusDot(appt.status)}`} />
                             <span className="truncate text-[9px] sm:text-[10px] font-medium text-primary">
@@ -878,7 +893,7 @@ function CalendarPageContent() {
           {currentView === "Agenda" ? (
             <div className="p-4 space-y-2 max-h-[min(62vh,36rem)] overflow-y-auto">
               {dayAppointments.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-[#caa95a]/30 bg-[#caa95a]/5 p-8 text-center space-y-3">
+                <div className="rounded-2xl border border-dashed border-black/15 bg-white p-8 text-center space-y-3">
                   <p className="text-sm font-semibold text-primary">{dict.calendar.emptyTitle}</p>
                   <p className="text-xs text-secondary max-w-sm mx-auto">{dict.calendar.emptyDescription}</p>
                   <Button type="button" variant="primary" size="sm" onClick={() => openBooking()} className="inline-flex">
@@ -941,7 +956,7 @@ function CalendarPageContent() {
               required
               defaultValue={prefillPatientCode}
               key={`patient-${prefillPatientCode}-${isBookingOpen}`}
-              className="w-full glass rounded-xl px-3.5 py-2 text-xs text-primary focus:border-[#caa95a] focus:outline-none"
+              className={`w-full ${fieldClass}`}
             >
               {patients.length > 0 ? (
                 patients.map((p) => (
@@ -964,7 +979,7 @@ function CalendarPageContent() {
               </label>
               <select
                 name="doctorName"
-                className="w-full glass rounded-xl px-3.5 py-2 text-xs text-primary focus:border-[#caa95a] focus:outline-none"
+                className={`w-full ${fieldClass}`}
               >
                 {INITIAL_DOCTORS.map((d) => (
                   <option key={d.id} value={d.name}>
@@ -993,7 +1008,7 @@ function CalendarPageContent() {
                 required
                 defaultValue={prefillTime}
                 key={`time-${prefillTime}-${isBookingOpen}`}
-                className="w-full glass rounded-xl px-3.5 py-2 text-xs text-primary focus:border-[#caa95a] focus:outline-none"
+                className={`w-full ${fieldClass}`}
               >
                 {timeSlots.map((slot) => (
                   <option key={slot} value={slot}>
@@ -1011,7 +1026,7 @@ function CalendarPageContent() {
               </label>
               <select
                 name="duration"
-                className="w-full glass rounded-xl px-3.5 py-2 text-xs text-primary focus:border-[#caa95a] focus:outline-none"
+                className={`w-full ${fieldClass}`}
               >
                 <option value="30">30 {isAr ? "دقيقة" : "Minutes"}</option>
                 <option value="45">45 {isAr ? "دقيقة" : "Minutes"}</option>
@@ -1025,7 +1040,7 @@ function CalendarPageContent() {
               </label>
               <select
                 name="room"
-                className="w-full glass rounded-xl px-3.5 py-2 text-xs text-primary focus:border-[#caa95a] focus:outline-none"
+                className={`w-full ${fieldClass}`}
               >
                 <option>{isAr ? "عيادة ١ — الكرسي الرئيسي" : "Room 1 — Main Operatory"}</option>
                 <option>{isAr ? "عيادة ٢ — جناح علاج الجذور" : "Room 2 — Periodontal Suite"}</option>
@@ -1055,7 +1070,7 @@ function CalendarPageContent() {
             }
           />
 
-          <div className="flex items-center justify-end gap-2 pt-3 border-t glass-divider/60">
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-black/[0.08]">
             <Button variant="outline" size="sm" type="button" onClick={closeBooking}>
               {dict.patientNew.cancelButton}
             </Button>
@@ -1083,7 +1098,7 @@ function CalendarPageContent() {
       >
         {pendingDelete ? (
           <div className="space-y-4 text-xs">
-            <div className="rounded-xl glass px-3 py-2.5">
+            <div className="rounded-xl border border-black/10 bg-[#fafafa] px-3 py-2.5">
               <p className="font-semibold text-sm text-primary">{pendingDelete.appointment.patientName}</p>
               <p className="mt-0.5 font-mono text-[11px] text-gold">{pendingDelete.appointment.patientCode}</p>
               {pendingDelete.type === "reservation" ? (
@@ -1096,7 +1111,7 @@ function CalendarPageContent() {
                 </p>
               ) : null}
             </div>
-            {deleteError ? <p className="text-rose-600">{deleteError}</p> : null}
+            {deleteError ? <p className="text-[#9f1239]">{deleteError}</p> : null}
             <div className="flex items-center justify-end gap-2 pt-1">
               <Button
                 variant="outline"

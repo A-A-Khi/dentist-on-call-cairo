@@ -49,14 +49,14 @@ export default function ActivityPage() {
           title={dict.activity.title}
           subtitle={dict.activity.subtitle}
           actions={
-            <span className="rounded-xl border border-emerald-500/30 bg-emerald-50 px-3 py-1.5 text-xs text-emerald-700 font-medium">
+            <span className="rounded-xl border border-[#caa95a]/40 bg-[#caa95a]/10 px-3 py-1.5 text-xs text-gold-light font-medium">
               ● {locale === "ar" ? "دفتر التدقيق المشفر نشط" : "Immutable Ledger Active"}
             </span>
           }
         />
 
         <div className="glass-card rounded-2xl p-5 sm:p-6 space-y-4">
-          <div className="divide-y divide-slate-200">
+          <div className="divide-y divide-black/10">
             {isLoading ? (
               <div className="space-y-1 py-2" role="status">
                 {Array.from({ length: 5 }).map((_, i) => (

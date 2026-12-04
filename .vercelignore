@@ -1,0 +1,16 @@
+.pytest_cache
+.venv
+__pycache__
+.mypy_cache
+.ruff_cache
+.local-data
+.htmlcov
+node_modules
+.next
+.git
+*.db
+dev.db
+outputs
+.github
+*.pyc
+new logo.png

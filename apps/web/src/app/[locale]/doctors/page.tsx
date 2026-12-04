@@ -66,7 +66,7 @@ export default function DoctorsPage() {
               >
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-3">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#dfbf70] to-[#99782a] text-sm font-bold text-on-gold">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#caa95a] text-sm font-bold text-on-gold">
                       {doc.name.replace("Dr. ", "").split(" ").map((n: string) => n[0]).join("")}
                     </div>
                     <div>
