@@ -17,10 +17,11 @@ from app.models.operations import CaseStream
 from app.models.patients import Patient, Visit, VisitProcedure
 from app.services.revenue_split import (
     CLINIC_TZ,
+    aggregate_line_shares,
     clinic_month_start,
     clinic_today,
-    compute_share_amounts_with_month_context,
-    split_basis_egp,
+    compute_visit_line_shares,
+    load_visits_collected_in_window,
 )
 
 router = APIRouter(prefix="/reports", tags=["reports"])
@@ -170,47 +171,35 @@ def reports_analytics(
     )
     visit_ids: list[UUID] = []
     cases: list[dict[str, Any]] = []
+    doctor_names = {d["id"]: d["name"] for d in doctor_options}
 
-    share_by_visit = compute_share_amounts_with_month_context(
-        session, [visit for visit, _ in rows]
+    # Money is counted on the day it was COLLECTED: a balance paid in this period on an older
+    # case belongs to this period (and its doctor tier), not to the month the case happened in.
+    collected_visits = load_visits_collected_in_window(
+        session,
+        organization_id=org_id,
+        start_at=start_at,
+        end_at=end_at,
+        doctor_id=doctor_id,
+        stream_id=stream_id,
+        statuses=(VisitStatus.COMPLETED, VisitStatus.AMENDED),
     )
-    for visit, patient in rows:
-        visit_ids.append(visit.id)
-        patient_ids.add(patient.id)
-        paid = _egp(visit.paid_amount_minor)
-        total = _egp(visit.total_cost_minor)
-        case_cost = _egp(visit.case_cost_minor)
-        basis = split_basis_egp(paid, case_cost)
-        shares = share_by_visit.get(visit.id) or {
-            "doctor": 0,
-            "assistant": 0,
-            "referral": 0,
-            "org": 0,
-            "doctor_percent": visit.doctor_share_percent,
-            "assistant_percent": visit.assistant_share_percent,
-            "referral_percent": visit.referral_share_percent,
-            "org_percent": visit.org_share_percent,
-        }
-        cases.append(
-            {
-                "visitId": str(visit.id),
-                "occurredAt": visit.occurred_at.astimezone(UTC).isoformat(),
-                "patientName": patient.full_name,
-                "paidEGP": paid,
-                "caseCostEGP": case_cost,
-                "caseCostNote": visit.case_cost_note,
-                "splitBasisEGP": basis,
-                "doctorEGP": shares["doctor"],
-                "assistantEGP": shares["assistant"],
-                "referralEGP": shares["referral"],
-                "clinicEGP": shares["org"],
-                "doctorPercent": shares.get("doctor_percent", visit.doctor_share_percent),
-                "assistantPercent": shares.get("assistant_percent", visit.assistant_share_percent),
-                "referralPercent": shares.get("referral_percent", visit.referral_share_percent),
-                "orgPercent": shares.get("org_percent", visit.org_share_percent),
-            }
-        )
+    line_parts = compute_visit_line_shares(session, collected_visits)
+    window_parts: dict[UUID, list[dict[str, Any]]] = {}
+    for vid, parts in line_parts.items():
+        in_window = [p for p in parts if start_at <= p["paid_at"] <= end_at and int(p["paid"]) > 0]
+        if in_window:
+            window_parts[vid] = in_window
 
+    visit_patient: dict[UUID, tuple[Visit, Patient]] = {visit.id: (visit, patient) for visit, patient in rows}
+    for visit in collected_visits:
+        if visit.id in visit_patient or visit.id not in window_parts:
+            continue
+        extra_patient = session.get(Patient, visit.patient_id)
+        if extra_patient is not None:
+            visit_patient[visit.id] = (visit, extra_patient)
+
+    def source_bucket(visit: Visit) -> dict[str, Any]:
         resolved_stream_id = visit.source_stream_id
         if resolved_stream_id and resolved_stream_id in stream_by_id:
             stream = stream_by_id[resolved_stream_id]
@@ -243,48 +232,114 @@ def reports_analytics(
                 "doctorShareEGP": 0,
                 "assistantShareEGP": 0,
             }
-        bucket = by_source[source_key]
+        return by_source[source_key]
+
+    # Visit-based metrics: cases that happened in the period.
+    for visit, patient in rows:
+        visit_ids.append(visit.id)
+        patient_ids.add(patient.id)
+        total = _egp(visit.total_cost_minor)
+        paid_now = _egp(visit.paid_amount_minor)
+
+        bucket = source_bucket(visit)
         bucket["visitCount"] += 1
         bucket["patientIds"].add(patient.id)
-        bucket["paidEGP"] += paid
         bucket["treatmentValueEGP"] += total
+
+        day_key = visit.occurred_at.astimezone(CLINIC_TZ).strftime("%Y-%m-%d")
+        by_day[day_key]["visits"] += 1
+        by_day[day_key]["treatmentValueEGP"] += total
+
+        month_key = visit.occurred_at.astimezone(CLINIC_TZ).strftime("%Y-%m")
+        by_month[month_key]["visits"] += 1
+        by_month[month_key]["treatmentValueEGP"] += total
+
+        doc_key = str(visit.doctor_id)
+        by_doctor[doc_key]["name"] = doctor_names.get(doc_key, "Doctor")
+        by_doctor[doc_key]["visits"] += 1
+
+        totals["visits"] += 1
+        totals["treatmentValueEGP"] += total
+        totals["outstandingEGP"] += max(total - paid_now, 0)
+
+    # Money-based metrics + case rows: what was collected in the period.
+    in_rows = {visit.id for visit, _ in rows}
+    for vid, (visit, patient) in visit_patient.items():
+        parts = window_parts.get(vid, [])
+        if parts:
+            shares = aggregate_line_shares(parts)
+            paid = sum(int(p["paid"]) for p in parts)
+            case_cost = sum(int(p["case_cost"]) for p in parts)
+            collected_on = max(p["paid_at"] for p in parts).astimezone(CLINIC_TZ).date().isoformat()
+        else:
+            shares = {
+                "doctor": 0,
+                "assistant": 0,
+                "referral": 0,
+                "org": 0,
+                "basis": 0,
+                "doctor_percent": visit.doctor_share_percent,
+                "assistant_percent": visit.assistant_share_percent,
+                "referral_percent": visit.referral_share_percent,
+                "org_percent": visit.org_share_percent,
+            }
+            paid = 0
+            case_cost = 0
+            collected_on = None
+        basis = int(shares["basis"])
+        cases.append(
+            {
+                "visitId": str(visit.id),
+                "occurredAt": visit.occurred_at.astimezone(UTC).isoformat(),
+                "collectedOn": collected_on,
+                "isBalancePayment": vid not in in_rows,
+                "patientName": patient.full_name,
+                "paidEGP": paid,
+                "caseCostEGP": case_cost,
+                "caseCostNote": visit.case_cost_note,
+                "splitBasisEGP": basis,
+                "doctorEGP": shares["doctor"],
+                "assistantEGP": shares["assistant"],
+                "referralEGP": shares["referral"],
+                "clinicEGP": shares["org"],
+                "doctorPercent": shares["doctor_percent"],
+                "assistantPercent": shares["assistant_percent"],
+                "referralPercent": shares["referral_percent"],
+                "orgPercent": shares["org_percent"],
+            }
+        )
+        if not parts:
+            continue
+
+        bucket = source_bucket(visit)
+        bucket["paidEGP"] += paid
         bucket["clinicShareEGP"] += shares["org"]
         bucket["referralShareEGP"] += shares["referral"]
         bucket["doctorShareEGP"] += shares["doctor"]
         bucket["assistantShareEGP"] += shares["assistant"]
 
-        day_key = visit.occurred_at.astimezone(UTC).strftime("%Y-%m-%d")
-        by_day[day_key]["visits"] += 1
-        by_day[day_key]["paidEGP"] += paid
-        by_day[day_key]["clinicShareEGP"] += shares["org"]
-        by_day[day_key]["treatmentValueEGP"] += total
-
-        month_key = visit.occurred_at.astimezone(UTC).strftime("%Y-%m")
-        by_month[month_key]["visits"] += 1
-        by_month[month_key]["paidEGP"] += paid
-        by_month[month_key]["clinicShareEGP"] += shares["org"]
-        by_month[month_key]["treatmentValueEGP"] += total
-
         doc_key = str(visit.doctor_id)
-        doc_opt = next((d for d in doctor_options if d["id"] == doc_key), None)
-        by_doctor[doc_key]["name"] = doc_opt["name"] if doc_opt else "Doctor"
-        by_doctor[doc_key]["visits"] += 1
+        by_doctor[doc_key]["name"] = doctor_names.get(doc_key, "Doctor")
         by_doctor[doc_key]["paidEGP"] += paid
         by_doctor[doc_key]["clinicShareEGP"] += shares["org"]
 
-        totals["visits"] += 1
+        for part in parts:
+            local_paid = part["paid_at"].astimezone(CLINIC_TZ)
+            by_day[local_paid.strftime("%Y-%m-%d")]["paidEGP"] += int(part["paid"])
+            by_day[local_paid.strftime("%Y-%m-%d")]["clinicShareEGP"] += part["org"]
+            by_month[local_paid.strftime("%Y-%m")]["paidEGP"] += int(part["paid"])
+            by_month[local_paid.strftime("%Y-%m")]["clinicShareEGP"] += part["org"]
+
         totals["grossCollectedEGP"] += paid
         totals["caseCostsEGP"] += case_cost
         totals["splitBasisEGP"] += basis
-        totals["treatmentValueEGP"] += total
         totals["doctorShareEGP"] += shares["doctor"]
         totals["assistantShareEGP"] += shares["assistant"]
         totals["referralShareEGP"] += shares["referral"]
         totals["clinicShareEGP"] += shares["org"]
-        totals["outstandingEGP"] += max(total - paid, 0)
 
     totals["patients"] = len(patient_ids)
-    cases.sort(key=lambda c: c["occurredAt"], reverse=True)
+    cases.sort(key=lambda c: c["collectedOn"] or c["occurredAt"][:10], reverse=True)
 
     new_patients = session.scalar(
         select(func.count())

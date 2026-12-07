@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -30,6 +30,7 @@ from app.models.patients import Patient, Visit, VisitProcedure
 from app.models.scheduling import Appointment, AppointmentStatusEvent
 from app.services.clinical_purge import purge_visits
 from app.services.revenue_split import (
+    clinic_today,
     persist_doctor_month_shares,
     serialize_visit_revenue_share,
     visit_share_snapshot,
@@ -277,11 +278,18 @@ def _post_visit_revenue(
             patient_id=patient.id,
             visit_id=visit.id,
             doctor_id=doctor_id,
-            effective_on=date.today(),
+            # Collection date drives which clinic month this money (and doctor tier) lands in.
+            effective_on=clinic_today(),
             status=TransactionStatus.POSTED,
             created_by_user_id=user_id,
         )
     )
+
+
+def _persist_visit_share_snapshots(session: DatabaseSession, visit: Visit) -> None:
+    """Refresh share snapshots for the visit's own month and the month money was just collected."""
+    persist_doctor_month_shares(session, visit.doctor_id, visit.occurred_at)
+    persist_doctor_month_shares(session, visit.doctor_id, datetime.now(UTC))
 
 
 @router.get("/visits/outstanding")
@@ -750,7 +758,7 @@ def update_visit(
     elif visit.status == VisitStatus.COMPLETED and payload.model_fields_set:
         visit.status = VisitStatus.AMENDED
 
-    persist_doctor_month_shares(session, visit.doctor_id, visit.occurred_at)
+    _persist_visit_share_snapshots(session, visit)
 
     session.add(
         AuditLog(
@@ -880,7 +888,7 @@ def record_visit_payment(
         ),
     )
 
-    persist_doctor_month_shares(session, visit.doctor_id, visit.occurred_at)
+    _persist_visit_share_snapshots(session, visit)
 
     session.add(
         AuditLog(

@@ -10,21 +10,28 @@ case basis (paid − case costs). Clinic months run Africa/Cairo and start on th
   above 200,000 → 5%
 
 Visits before the policy date keep the legacy fixed 35% doctor share.
+
+Money counts in the clinic month it was *collected*. A balance paid on an older case
+(e.g. 10,000 EGP settled weeks later) is its own payment line dated when it was paid, so it
+is progressive-tiered in the payment month and never re-prices the month the case happened
+in (whose doctor shares were already settled).
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections import defaultdict
+from collections.abc import Hashable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time
 from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
-from app.models.operations import CaseStream
+from app.models.enums import TransactionStatus, TransactionType
+from app.models.operations import CaseStream, FinancialTransaction
 from app.models.patients import Patient, Visit
 
 DOCTOR_SHARE_PERCENT = 35  # legacy fixed rate / first progressive band
@@ -73,13 +80,21 @@ def clinic_today() -> date:
 
 @dataclass(frozen=True)
 class VisitShareInput:
-    id: UUID
+    """One collected-money line the doctor's progressive share is computed on.
+
+    A line is normally a visit's payment(s). `occurred_at` is the moment the money was
+    *collected*: a balance paid weeks later is its own line dated when it was paid, so it
+    lands in the clinic month it was actually collected in (never in the visit's old month).
+    """
+
+    id: Hashable
     doctor_id: UUID
     occurred_at: datetime
     paid_egp: int
     case_cost_egp: int
     assistant_percent: int
     referral_percent: int
+    visit_id: UUID | None = None
 
 
 def clamp_referral_percent(value: int | None) -> int:
@@ -214,8 +229,8 @@ def effective_doctor_percent(doctor_egp: int, basis_egp: int, *, fallback: int =
 
 def compute_share_amounts_by_visit(
     visits: Sequence[VisitShareInput],
-) -> dict[UUID, dict[str, int]]:
-    """Exact EGP shares per visit, applying progressive doctor tiers per doctor-month."""
+) -> dict[Hashable, dict[str, int]]:
+    """Exact EGP shares per line, applying progressive doctor tiers per doctor-month."""
     grouped: dict[tuple[UUID, int, int], list[VisitShareInput]] = {}
     for visit in visits:
         local = visit_local_date(visit.occurred_at)
@@ -223,7 +238,7 @@ def compute_share_amounts_by_visit(
         key = (visit.doctor_id, year, month)
         grouped.setdefault(key, []).append(visit)
 
-    out: dict[UUID, dict[str, int]] = {}
+    out: dict[Hashable, dict[str, int]] = {}
     for rows in grouped.values():
         rows.sort(key=lambda v: (v.occurred_at, str(v.id)))
         progressive_prior = 0
@@ -271,31 +286,305 @@ def visit_to_share_input(visit: Visit) -> VisitShareInput:
     )
 
 
-def compute_share_amounts_for_orm_visits(visits: Sequence[Visit]) -> dict[UUID, dict[str, int]]:
+def compute_share_amounts_for_orm_visits(visits: Sequence[Visit]) -> dict[Hashable, dict[str, int]]:
+    """Legacy single-line-per-visit calc (whole paid amount dated at the visit). Prefer payment lines."""
     return compute_share_amounts_by_visit([visit_to_share_input(v) for v in visits])
+
+
+# --------------------------------------------------------------------------------------
+# Payment lines: money counts in the clinic month it was *collected*, not the visit's month.
+# --------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PaymentEvent:
+    paid_at: datetime
+    amount_egp: int
+
+
+def _aware(dt: datetime) -> datetime:
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
+
+
+def payment_moment(tx: FinancialTransaction) -> datetime:
+    """When a visit payment was collected: its `effective_on` day, at the time it was recorded."""
+    eff = tx.effective_on
+    created = tx.created_at
+    if created is None:
+        return datetime.combine(eff, time(12, 0), tzinfo=CLINIC_TZ)
+    created = _aware(created)
+    created_local = created.astimezone(CLINIC_TZ)
+    if created_local.date() == eff:
+        return created
+    return datetime.combine(eff, created_local.time().replace(tzinfo=None), tzinfo=CLINIC_TZ)
+
+
+def split_visit_into_payment_lines(
+    *,
+    visit_id: UUID,
+    doctor_id: UUID,
+    occurred_at: datetime,
+    paid_egp: int,
+    case_cost_egp: int,
+    assistant_percent: int,
+    referral_percent: int,
+    payments: Sequence[PaymentEvent],
+) -> list[VisitShareInput]:
+    """Turn a visit's collected money into dated lines (one per clinic month it was collected in).
+
+    * Payments are never dated before the visit itself.
+    * Any paid amount not backed by a recorded payment (legacy data) counts at the visit date.
+    * Payments beyond `paid_egp` (e.g. later reduced) are trimmed from the most recent first.
+    * The visit's case cost is deducted from the earliest money first.
+    * Payments collected in the same clinic month collapse into one line, so a visit paid
+      entirely within its own month behaves exactly like a single dated payment.
+    """
+    paid = max(0, int(paid_egp))
+    if paid <= 0:
+        return []
+    visit_start = _aware(occurred_at)
+    events = sorted(
+        (
+            PaymentEvent(max(_aware(p.paid_at), visit_start), int(p.amount_egp))
+            for p in payments
+            if int(p.amount_egp) > 0
+        ),
+        key=lambda e: e.paid_at,
+    )
+    total = sum(e.amount_egp for e in events)
+    if total > paid:
+        excess = total - paid
+        kept: list[PaymentEvent] = []
+        for ev in reversed(events):
+            cut = min(excess, ev.amount_egp)
+            excess -= cut
+            if ev.amount_egp - cut > 0:
+                kept.append(PaymentEvent(ev.paid_at, ev.amount_egp - cut))
+        events = list(reversed(kept))
+    elif total < paid:
+        events.insert(0, PaymentEvent(visit_start, paid - total))
+
+    merged: list[list[Any]] = []  # [paid_at, amount, clinic_month_key]
+    for ev in events:
+        month = clinic_month_key(visit_local_date(ev.paid_at))
+        if merged and merged[-1][2] == month:
+            merged[-1][1] += ev.amount_egp
+        else:
+            merged.append([ev.paid_at, ev.amount_egp, month])
+
+    remaining_cost = max(0, int(case_cost_egp))
+    lines: list[VisitShareInput] = []
+    for idx, (paid_at, amount, _month) in enumerate(merged):
+        absorbed = min(remaining_cost, amount)
+        remaining_cost -= absorbed
+        lines.append(
+            VisitShareInput(
+                id=(visit_id, idx),
+                visit_id=visit_id,
+                doctor_id=doctor_id,
+                occurred_at=paid_at,
+                paid_egp=amount,
+                case_cost_egp=absorbed,
+                assistant_percent=assistant_percent,
+                referral_percent=referral_percent,
+            )
+        )
+    return lines
+
+
+def build_payment_lines(session: Session, visits: Sequence[Visit]) -> list[VisitShareInput]:
+    """Payment lines (dated by collection) for the given visits."""
+    session.flush()  # sessions run with autoflush off; make pending payments visible to the query
+    paid_visits = [v for v in visits if (v.paid_amount_minor or 0) > 0]
+    if not paid_visits:
+        return []
+    events_by_visit: dict[UUID, list[PaymentEvent]] = defaultdict(list)
+    txs = session.scalars(
+        select(FinancialTransaction).where(
+            FinancialTransaction.visit_id.in_([v.id for v in paid_visits]),
+            FinancialTransaction.type == TransactionType.REVENUE,
+            FinancialTransaction.status == TransactionStatus.POSTED,
+        )
+    ).all()
+    for tx in txs:
+        if tx.visit_id is None:
+            continue
+        events_by_visit[tx.visit_id].append(
+            PaymentEvent(payment_moment(tx), (tx.amount_minor or 0) // 100)
+        )
+    lines: list[VisitShareInput] = []
+    for visit in paid_visits:
+        lines.extend(
+            split_visit_into_payment_lines(
+                visit_id=visit.id,
+                doctor_id=visit.doctor_id,
+                occurred_at=visit.occurred_at,
+                paid_egp=(visit.paid_amount_minor or 0) // 100,
+                case_cost_egp=(visit.case_cost_minor or 0) // 100,
+                assistant_percent=visit.assistant_share_percent,
+                referral_percent=visit.referral_share_percent,
+                payments=events_by_visit.get(visit.id, []),
+            )
+        )
+    return lines
+
+
+def load_doctor_month_lines(session: Session, doctor_id: UUID, around: datetime) -> list[VisitShareInput]:
+    """Every payment line of this doctor collected inside the clinic month around `around`.
+
+    Includes balance payments on visits from earlier months (they count here, where collected).
+    """
+    session.flush()
+    start_at, end_at = month_bounds_utc(around)
+    start_d = start_at.astimezone(CLINIC_TZ).date()
+    end_d = end_at.astimezone(CLINIC_TZ).date()
+    paid_in_month = (
+        select(FinancialTransaction.visit_id)
+        .where(
+            FinancialTransaction.visit_id.is_not(None),
+            FinancialTransaction.type == TransactionType.REVENUE,
+            FinancialTransaction.status == TransactionStatus.POSTED,
+            FinancialTransaction.effective_on >= start_d,
+            FinancialTransaction.effective_on < end_d,
+        )
+    )
+    visits = session.scalars(
+        select(Visit).where(
+            Visit.doctor_id == doctor_id,
+            or_(
+                and_(Visit.occurred_at >= start_at, Visit.occurred_at < end_at),
+                Visit.id.in_(paid_in_month),
+            ),
+        )
+    ).all()
+    return [
+        line
+        for line in build_payment_lines(session, visits)
+        if start_at <= _aware(line.occurred_at) < end_at
+    ]
+
+
+def compute_visit_line_shares(
+    session: Session,
+    visits: Sequence[Visit],
+    *,
+    complete_history: bool = False,
+) -> dict[UUID, list[dict[str, Any]]]:
+    """Per visit: its payment lines with shares computed in the right doctor-month context.
+
+    `complete_history=True` means `visits` already holds every visit of the affected doctors
+    (e.g. all-time totals), so no extra month loading is needed.
+    """
+    lines = build_payment_lines(session, visits)
+    if not lines:
+        return {}
+    contexts: dict[tuple[UUID, int, int], dict[Hashable, dict[str, int]]] = {}
+    if complete_history:
+        everything = compute_share_amounts_by_visit(lines)
+    out: dict[UUID, list[dict[str, Any]]] = defaultdict(list)
+    for line in lines:
+        if complete_history:
+            amounts = everything.get(line.id)
+        else:
+            year, month = clinic_month_key(visit_local_date(line.occurred_at))
+            key = (line.doctor_id, year, month)
+            if key not in contexts:
+                contexts[key] = compute_share_amounts_by_visit(
+                    load_doctor_month_lines(session, line.doctor_id, line.occurred_at)
+                )
+            amounts = contexts[key].get(line.id)
+        if amounts is None:  # defensive: line missing from its own month context
+            amounts = compute_share_amounts_by_visit([line])[line.id]
+        assert line.visit_id is not None
+        out[line.visit_id].append(
+            {
+                **amounts,
+                "paid_at": _aware(line.occurred_at),
+                "paid": line.paid_egp,
+                "case_cost": line.case_cost_egp,
+            }
+        )
+    return out
+
+
+def aggregate_line_shares(parts: Sequence[dict[str, Any]]) -> dict[str, int]:
+    """Sum a visit's payment lines into one share record (percents are effective rates)."""
+    doctor = sum(int(p["doctor"]) for p in parts)
+    assistant = sum(int(p["assistant"]) for p in parts)
+    referral = sum(int(p["referral"]) for p in parts)
+    org = sum(int(p["org"]) for p in parts)
+    basis = sum(int(p["basis"]) for p in parts)
+    first = parts[0]
+    doctor_percent = effective_doctor_percent(doctor, basis, fallback=int(first["doctor_percent"]))
+    assistant_percent = int(first["assistant_percent"])
+    referral_percent = int(first["referral_percent"])
+    return {
+        "doctor": doctor,
+        "assistant": assistant,
+        "referral": referral,
+        "org": org,
+        "basis": basis,
+        "doctor_percent": doctor_percent,
+        "assistant_percent": assistant_percent,
+        "referral_percent": referral_percent,
+        "org_percent": max(0, 100 - doctor_percent - assistant_percent - referral_percent),
+    }
 
 
 def compute_share_amounts_with_month_context(
     session: Session,
     visits: Sequence[Visit],
+    *,
+    complete_history: bool = False,
 ) -> dict[UUID, dict[str, int]]:
-    """Like compute_share_amounts_for_orm_visits, but loads full doctor-months for correct tiers.
+    """Total shares per visit across all of its payment lines, each in its own collection month."""
+    per_visit = compute_visit_line_shares(session, visits, complete_history=complete_history)
+    return {visit_id: aggregate_line_shares(parts) for visit_id, parts in per_visit.items()}
 
-    Needed when `visits` is a date-filtered subset — progressive brackets depend on
-    earlier same-month cases that may fall outside the filter window.
-    """
-    if not visits:
-        return {}
-    needed: set[tuple[UUID, datetime]] = set()
-    for visit in visits:
-        # Anchor inside the clinic month; load_doctor_month_visits uses day-11 bounds.
-        needed.add((visit.doctor_id, visit.occurred_at))
 
-    by_id: dict[UUID, Visit] = {v.id: v for v in visits}
-    for doctor_id, anchor in needed:
-        for sibling in load_doctor_month_visits(session, doctor_id, anchor):
-            by_id[sibling.id] = sibling
-    return compute_share_amounts_for_orm_visits(list(by_id.values()))
+def load_visits_collected_in_window(
+    session: Session,
+    *,
+    organization_id: UUID,
+    start_at: datetime,
+    end_at: datetime,
+    doctor_id: UUID | None = None,
+    stream_id: UUID | None = None,
+    statuses: Sequence[Any] | None = None,
+) -> list[Visit]:
+    """Visits that happened in the window OR received a payment recorded inside it."""
+    start_d = start_at.astimezone(CLINIC_TZ).date()
+    end_d = end_at.astimezone(CLINIC_TZ).date()
+    paid_in_window = (
+        select(FinancialTransaction.visit_id)
+        .where(
+            FinancialTransaction.organization_id == organization_id,
+            FinancialTransaction.visit_id.is_not(None),
+            FinancialTransaction.type == TransactionType.REVENUE,
+            FinancialTransaction.status == TransactionStatus.POSTED,
+            FinancialTransaction.effective_on >= start_d,
+            FinancialTransaction.effective_on <= end_d,
+        )
+    )
+    query = (
+        select(Visit)
+        .join(Patient, Patient.id == Visit.patient_id)
+        .where(
+            Visit.organization_id == organization_id,
+            Patient.deleted_at.is_(None),
+            or_(
+                and_(Visit.occurred_at >= start_at, Visit.occurred_at <= end_at),
+                Visit.id.in_(paid_in_window),
+            ),
+        )
+    )
+    if statuses:
+        query = query.where(Visit.status.in_(list(statuses)))
+    if doctor_id is not None:
+        query = query.where(Visit.doctor_id == doctor_id)
+    if stream_id is not None:
+        query = query.where(Visit.source_stream_id == stream_id)
+    return list(session.scalars(query.order_by(Visit.occurred_at.asc(), Visit.id.asc())).all())
 
 
 def month_bounds_utc(around: datetime) -> tuple[datetime, datetime]:
@@ -325,13 +614,26 @@ def load_doctor_month_visits(session: Session, doctor_id: UUID, around: datetime
 
 
 def persist_doctor_month_shares(session: Session, doctor_id: UUID, around: datetime) -> None:
-    """Rewrite doctor/org % snapshots for all visits in that doctor's clinic month (from the 11th)."""
+    """Rewrite doctor/org % snapshots for the visits of that doctor's clinic month (from the 11th).
+
+    Shares are computed on money *collected* in that month, so a balance paid later never
+    changes the snapshots (or amounts) of the earlier month the visit happened in.
+    """
+    session.flush()
     visits = load_doctor_month_visits(session, doctor_id, around)
     if not visits:
         return
-    amounts = compute_share_amounts_for_orm_visits(visits)
+    month_lines = load_doctor_month_lines(session, doctor_id, around)
+    amounts = compute_share_amounts_by_visit(month_lines)
+    parts_by_visit: dict[UUID, list[dict[str, Any]]] = defaultdict(list)
+    for line in month_lines:
+        if line.visit_id is not None and line.id in amounts:
+            parts_by_visit[line.visit_id].append(amounts[line.id])
     for visit in visits:
-        share = amounts[visit.id]
+        parts = parts_by_visit.get(visit.id)
+        if not parts:
+            continue
+        share = aggregate_line_shares(parts)
         visit.doctor_share_percent = share["doctor_percent"]
         visit.org_share_percent = share["org_percent"]
 
@@ -400,9 +702,8 @@ def serialize_revenue_share(
 
 
 def serialize_visit_revenue_share(session: Session, visit: Visit) -> dict[str, Any]:
-    """Revenue share for one visit using progressive month context when applicable."""
-    siblings = load_doctor_month_visits(session, visit.doctor_id, visit.occurred_at)
-    amounts = compute_share_amounts_for_orm_visits(siblings)
+    """Revenue share for one visit: each payment counted in the clinic month it was collected."""
+    amounts = compute_share_amounts_with_month_context(session, [visit])
     share = amounts.get(visit.id)
     if share is None:
         return serialize_revenue_share(

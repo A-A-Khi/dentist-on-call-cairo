@@ -35,7 +35,11 @@ from app.models.patients import (
     VisitProcedure,
 )
 from app.models.scheduling import Appointment, AppointmentStatusEvent
-from app.services.revenue_split import persist_doctor_month_shares, visit_share_snapshot
+from app.services.revenue_split import (
+    clinic_today,
+    persist_doctor_month_shares,
+    visit_share_snapshot,
+)
 
 router = APIRouter(prefix="/integrations", tags=["integrations"])
 
@@ -524,7 +528,9 @@ def _apply_synced_visit_paid(
                 patient_id=patient.id,
                 visit_id=visit.id,
                 doctor_id=visit.doctor_id,
-                effective_on=(visit.occurred_at or datetime.now(UTC)).date(),
+                # Extra money arriving on an already-synced visit is collected *now*; dating it
+                # at the visit would re-price the (already settled) month the visit happened in.
+                effective_on=clinic_today(),
                 status=TransactionStatus.POSTED,
                 created_by_user_id=actor_user_id,
             )
@@ -600,6 +606,7 @@ def _update_existing_synced_visit(
         service_name=payload.visit.service_name,
     )
     persist_doctor_month_shares(session, visit.doctor_id, completed_at)
+    persist_doctor_month_shares(session, visit.doctor_id, datetime.now(UTC))
 
     session.add(
         AuditLog(

@@ -221,6 +221,10 @@ export interface ReportTimeBucket {
 export interface ReportCaseRow {
   visitId: string;
   occurredAt: string;
+  /** Day the money in this row was collected (balances paid later land here, not on the case date). */
+  collectedOn?: string | null;
+  /** True when the case itself is older than the period and only a later payment is counted. */
+  isBalancePayment?: boolean;
   patientName: string;
   paidEGP: number;
   caseCostEGP: number;

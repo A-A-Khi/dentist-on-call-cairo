@@ -16,7 +16,7 @@ from app.services.investor_profit import (
     compute_investor_profit_payload,
     ensure_default_investors,
 )
-from app.services.revenue_split import compute_share_amounts_for_orm_visits, split_basis_egp
+from app.services.revenue_split import compute_share_amounts_with_month_context, split_basis_egp
 
 router = APIRouter(prefix="/financials", tags=["financials"])
 
@@ -317,7 +317,8 @@ def financial_summary(
     referral_share = 0
     clinic_share = 0
 
-    share_by_visit = compute_share_amounts_for_orm_visits(visits)
+    # All-time totals: every payment is tiered in the clinic month it was collected.
+    share_by_visit = compute_share_amounts_with_month_context(session, visits, complete_history=True)
     for visit in visits:
         paid_egp = (visit.paid_amount_minor or 0) // 100
         if paid_egp <= 0:

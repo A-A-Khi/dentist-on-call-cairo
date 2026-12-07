@@ -136,7 +136,7 @@ export default function ReportsPage() {
       ],
       ...cases.map((c) => [
         "Case",
-        c.occurredAt.slice(0, 10),
+        (c.collectedOn ?? c.occurredAt).slice(0, 10),
         c.patientName,
         String(c.paidEGP),
         String(c.caseCostEGP),
@@ -448,7 +448,7 @@ export default function ReportsPage() {
                             className="border-b border-[color-mix(in_srgb,var(--foreground)_6%,transparent)] last:border-0"
                           >
                             <td className="py-2.5 pe-3 font-mono text-secondary whitespace-nowrap">
-                              {c.occurredAt.slice(0, 10)}
+                              {(c.collectedOn ?? c.occurredAt).slice(0, 10)}
                             </td>
                             <td className="py-2.5 pe-3 font-medium text-primary max-w-[140px] truncate">
                               {c.patientName}
@@ -526,7 +526,7 @@ export default function ReportsPage() {
                               {c.patientName}
                             </span>
                             <span className="font-mono text-[10px] text-muted">
-                              {c.occurredAt.slice(0, 10)}
+                              {(c.collectedOn ?? c.occurredAt).slice(0, 10)}
                             </span>
                           </div>
                           <span className="font-mono font-bold text-gold shrink-0">

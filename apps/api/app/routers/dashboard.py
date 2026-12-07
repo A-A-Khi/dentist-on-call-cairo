@@ -25,14 +25,14 @@ from app.models.enums import (
 )
 from app.models.identity import DoctorProfile, User
 from app.models.operations import FinancialTransaction
-from app.models.patients import Patient, Visit
+from app.models.patients import Patient
 from app.models.scheduling import Appointment
 from app.services.revenue_split import (
     CLINIC_TZ,
     clinic_month_start,
     clinic_today,
-    compute_share_amounts_for_orm_visits,
-    split_basis_egp,
+    compute_visit_line_shares,
+    load_visits_collected_in_window,
 )
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
@@ -138,39 +138,32 @@ def _joined_appointments(
 def _month_finance(session: DatabaseSession, org_id: UUID) -> dict[str, Any]:
     start_at, end_at, start_d, end_d = _month_bounds()
 
-    visits = session.scalars(
-        select(Visit)
-        .join(Patient, Patient.id == Visit.patient_id)
-        .where(
-            Visit.organization_id == org_id,
-            Visit.occurred_at >= start_at,
-            Visit.occurred_at <= end_at,
-            Visit.status.in_((VisitStatus.COMPLETED, VisitStatus.AMENDED)),
-            Visit.paid_amount_minor > 0,
-            Patient.deleted_at.is_(None),
-        )
-    ).all()
+    # Money counts on the day it was collected (a balance paid today is today's income, even
+    # if the case itself happened in an earlier month).
+    visits = load_visits_collected_in_window(
+        session,
+        organization_id=org_id,
+        start_at=start_at,
+        end_at=end_at,
+        statuses=(VisitStatus.COMPLETED, VisitStatus.AMENDED),
+    )
 
     gross_collected = 0
     clinic_share = 0
     by_day: dict[str, dict[str, int]] = defaultdict(lambda: {"paidEGP": 0, "clinicShareEGP": 0})
 
-    share_by_visit = compute_share_amounts_for_orm_visits(visits)
-    for visit in visits:
-        paid = _egp(visit.paid_amount_minor)
-        if paid <= 0:
-            continue
-        shares = share_by_visit.get(visit.id) or {
-            "doctor": 0,
-            "assistant": 0,
-            "referral": 0,
-            "org": split_basis_egp(paid, _egp(visit.case_cost_minor)),
-        }
-        gross_collected += paid
-        clinic_share += shares["org"]
-        day_key = visit.occurred_at.astimezone(UTC).date().isoformat()
-        by_day[day_key]["paidEGP"] += paid
-        by_day[day_key]["clinicShareEGP"] += shares["org"]
+    for parts in compute_visit_line_shares(session, visits).values():
+        for part in parts:
+            if not (start_at <= part["paid_at"] <= end_at):
+                continue
+            paid = int(part["paid"])
+            if paid <= 0:
+                continue
+            gross_collected += paid
+            clinic_share += part["org"]
+            day_key = part["paid_at"].astimezone(CLINIC_TZ).date().isoformat()
+            by_day[day_key]["paidEGP"] += paid
+            by_day[day_key]["clinicShareEGP"] += part["org"]
 
     manual_revenue = session.scalar(
         select(func.coalesce(func.sum(FinancialTransaction.amount_minor), 0)).where(

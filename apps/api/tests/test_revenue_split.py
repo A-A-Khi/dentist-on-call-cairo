@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 from app.services.revenue_split import (
     CLINIC_TZ,
     DOCTOR_SHARE_PERCENT,
+    PaymentEvent,
     VisitShareInput,
     clinic_month_key,
     clinic_month_start,
@@ -16,6 +17,7 @@ from app.services.revenue_split import (
     month_bounds_utc,
     progressive_doctor_egp,
     split_basis_egp,
+    split_visit_into_payment_lines,
 )
 
 
@@ -147,3 +149,88 @@ def test_tiers_accumulate_across_calendar_month_boundary() -> None:
     amounts = compute_share_amounts_by_visit([first, second])
     assert amounts[first.id]["doctor"] == 17_500  # 35% of first 50k
     assert amounts[second.id]["doctor"] == 10_000  # 20% of next 50k in same clinic month
+
+
+def _line_amounts(lines):
+    return compute_share_amounts_by_visit(lines)
+
+
+def test_balance_paid_later_counts_in_payment_month_not_visit_month() -> None:
+    """Amr's 10k balance (case in Oct) must not re-price the doctor's earlier months."""
+    cairo = ZoneInfo("Africa/Cairo")
+    doctor_id = uuid4()
+    amr_visit = uuid4()
+    amr_lines = split_visit_into_payment_lines(
+        visit_id=amr_visit,
+        doctor_id=doctor_id,
+        occurred_at=datetime(2026, 11, 12, 12, 0, tzinfo=cairo),  # Nov clinic month
+        paid_egp=15_000,
+        case_cost_egp=0,
+        assistant_percent=15,
+        referral_percent=0,
+        payments=[
+            PaymentEvent(datetime(2026, 11, 12, 12, 0, tzinfo=cairo), 5_000),
+            PaymentEvent(datetime(2026, 12, 15, 12, 0, tzinfo=cairo), 10_000),  # next clinic month
+        ],
+    )
+    assert [(ln.paid_egp, ln.occurred_at.date()) for ln in amr_lines] == [
+        (5_000, date(2026, 11, 12)),
+        (10_000, date(2026, 12, 15)),
+    ]
+
+    other_nov = VisitShareInput(
+        id=uuid4(),
+        doctor_id=doctor_id,
+        occurred_at=datetime(2026, 11, 20, 12, 0, tzinfo=cairo),
+        paid_egp=60_000,
+        case_cost_egp=0,
+        assistant_percent=15,
+        referral_percent=0,
+    )
+    # Nov month alone (what the doctor was already paid on).
+    before = _line_amounts([amr_lines[0], other_nov])
+    # Same Nov month after the balance is recorded in Dec: Nov lines are unchanged.
+    after = _line_amounts([amr_lines[0], other_nov, amr_lines[1]])
+    assert after[other_nov.id] == before[other_nov.id]
+    assert after[amr_lines[0].id] == before[amr_lines[0].id]
+    # The 10k balance is tiered from zero in December's month, at the first-band 35%.
+    assert after[amr_lines[1].id]["doctor"] == 3_500
+
+
+def test_balance_paid_in_same_month_is_one_line() -> None:
+    cairo = ZoneInfo("Africa/Cairo")
+    lines = split_visit_into_payment_lines(
+        visit_id=uuid4(),
+        doctor_id=uuid4(),
+        occurred_at=datetime(2026, 11, 12, 12, 0, tzinfo=cairo),
+        paid_egp=15_000,
+        case_cost_egp=0,
+        assistant_percent=15,
+        referral_percent=0,
+        payments=[
+            PaymentEvent(datetime(2026, 11, 12, 12, 0, tzinfo=cairo), 5_000),
+            PaymentEvent(datetime(2026, 11, 25, 12, 0, tzinfo=cairo), 10_000),
+        ],
+    )
+    assert len(lines) == 1
+    assert lines[0].paid_egp == 15_000
+    assert lines[0].occurred_at.date() == date(2026, 11, 12)
+
+
+def test_unrecorded_paid_amount_falls_back_to_visit_date_and_cost_hits_earliest_money() -> None:
+    cairo = ZoneInfo("Africa/Cairo")
+    lines = split_visit_into_payment_lines(
+        visit_id=uuid4(),
+        doctor_id=uuid4(),
+        occurred_at=datetime(2026, 11, 12, 12, 0, tzinfo=cairo),
+        paid_egp=15_000,
+        case_cost_egp=6_000,
+        assistant_percent=15,
+        referral_percent=0,
+        payments=[PaymentEvent(datetime(2026, 12, 20, 12, 0, tzinfo=cairo), 10_000)],
+    )
+    # 5k with no recorded payment sits at the visit date; the 10k is dated when collected.
+    assert [(ln.paid_egp, ln.case_cost_egp) for ln in lines] == [(5_000, 5_000), (10_000, 1_000)]
+    assert lines[0].occurred_at.date() == date(2026, 11, 12)
+    assert lines[1].occurred_at.date() == date(2026, 12, 20)
+
