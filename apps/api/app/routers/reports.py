@@ -306,6 +306,24 @@ def reports_analytics(
                 "assistantPercent": shares["assistant_percent"],
                 "referralPercent": shares["referral_percent"],
                 "orgPercent": shares["org_percent"],
+                # Each collected payment on its own: lab cost first, then the split, dated when paid.
+                "payments": [
+                    {
+                        "date": part["paid_at"].astimezone(CLINIC_TZ).date().isoformat(),
+                        "paidEGP": int(part["paid"]),
+                        "caseCostEGP": int(part["case_cost"]),
+                        "splitBasisEGP": int(part["basis"]),
+                        "doctorEGP": part["doctor"],
+                        "assistantEGP": part["assistant"],
+                        "referralEGP": part["referral"],
+                        "clinicEGP": part["org"],
+                        "doctorPercent": part["doctor_percent"],
+                        "assistantPercent": part["assistant_percent"],
+                        "referralPercent": part["referral_percent"],
+                        "orgPercent": part["org_percent"],
+                    }
+                    for part in sorted(parts, key=lambda p: p["paid_at"])
+                ],
             }
         )
         if not parts:

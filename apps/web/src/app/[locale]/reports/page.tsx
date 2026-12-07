@@ -11,7 +11,11 @@ import { FilterBar } from "../../../components/ui/FilterBar";
 import { SkeletonCard, SkeletonTable } from "../../../components/ui/Skeleton";
 import { fetchReportsAnalytics } from "../../../lib/clinical-api";
 import { getDictionarySync } from "../../../i18n/get-dictionary";
-import type { ReportAnalytics } from "../../../lib/clinical-data";
+import type {
+  ReportAnalytics,
+  ReportCasePayment,
+  ReportCaseRow,
+} from "../../../lib/clinical-data";
 import { getStoredSessionUser } from "../../../lib/session";
 import { getDashboardHref } from "../../../components/layout/nav-config";
 
@@ -19,6 +23,27 @@ type Preset = "week" | "month" | "quarter" | "year" | "custom";
 
 function money(n: number, currency: string) {
   return `${(n || 0).toLocaleString()} ${currency}`;
+}
+
+/** Each collected payment of a case, dated when the money came in (doctor is settled on that date). */
+function casePayments(c: ReportCaseRow): ReportCasePayment[] {
+  if (c.payments && c.payments.length > 0) return c.payments;
+  return [
+    {
+      date: (c.collectedOn ?? c.occurredAt).slice(0, 10),
+      paidEGP: c.paidEGP,
+      caseCostEGP: c.caseCostEGP,
+      splitBasisEGP: c.splitBasisEGP,
+      doctorEGP: c.doctorEGP,
+      assistantEGP: c.assistantEGP,
+      referralEGP: c.referralEGP,
+      clinicEGP: c.clinicEGP,
+      doctorPercent: c.doctorPercent,
+      assistantPercent: c.assistantPercent,
+      referralPercent: c.referralPercent,
+      orgPercent: c.orgPercent,
+    },
+  ];
 }
 
 function downloadCsv(filename: string, rows: string[][]) {
@@ -134,19 +159,21 @@ export default function ReportsPage() {
         "Referrer EGP",
         "Clinic EGP",
       ],
-      ...cases.map((c) => [
-        "Case",
-        (c.collectedOn ?? c.occurredAt).slice(0, 10),
-        c.patientName,
-        String(c.paidEGP),
-        String(c.caseCostEGP),
-        c.caseCostNote || "",
-        String(c.splitBasisEGP),
-        String(c.doctorEGP),
-        String(c.assistantEGP),
-        String(c.referralEGP),
-        String(c.clinicEGP),
-      ]),
+      ...cases.flatMap((c) =>
+        casePayments(c).map((p) => [
+          "Case",
+          p.date,
+          c.patientName,
+          String(p.paidEGP),
+          String(p.caseCostEGP),
+          p.caseCostEGP > 0 ? c.caseCostNote || "" : "",
+          String(p.splitBasisEGP),
+          String(p.doctorEGP),
+          String(p.assistantEGP),
+          String(p.referralEGP),
+          String(p.clinicEGP),
+        ])
+      ),
       [
         "Total",
         "",
@@ -442,43 +469,46 @@ export default function ReportsPage() {
                         </tr>
                       </thead>
                       <tbody>
-                        {(data.cases ?? []).map((c) => (
-                          <tr
-                            key={c.visitId}
-                            className="border-b border-[color-mix(in_srgb,var(--foreground)_6%,transparent)] last:border-0"
-                          >
-                            <td className="py-2.5 pe-3 font-mono text-secondary whitespace-nowrap">
-                              {(c.collectedOn ?? c.occurredAt).slice(0, 10)}
-                            </td>
-                            <td className="py-2.5 pe-3 font-medium text-primary max-w-[140px] truncate">
-                              {c.patientName}
-                            </td>
-                            <td className="py-2.5 pe-3 font-mono text-end text-primary">
-                              {c.paidEGP.toLocaleString()}
-                            </td>
-                            <td className="py-2.5 pe-3 font-mono text-end text-secondary">
-                              {c.caseCostEGP > 0 ? c.caseCostEGP.toLocaleString() : "—"}
-                            </td>
-                            <td className="py-2.5 pe-3 text-muted max-w-[120px] truncate">
-                              {c.caseCostNote || "—"}
-                            </td>
-                            <td className="py-2.5 pe-3 font-mono text-end text-primary">
-                              {c.splitBasisEGP.toLocaleString()}
-                            </td>
-                            <td className="py-2.5 pe-3 font-mono text-end text-secondary">
-                              {c.doctorEGP.toLocaleString()}
-                            </td>
-                            <td className="py-2.5 pe-3 font-mono text-end text-secondary">
-                              {c.assistantEGP.toLocaleString()}
-                            </td>
-                            <td className="py-2.5 pe-3 font-mono text-end text-secondary">
-                              {c.referralEGP > 0 ? c.referralEGP.toLocaleString() : "—"}
-                            </td>
-                            <td className="py-2.5 font-mono text-end font-semibold text-gold">
-                              {c.clinicEGP.toLocaleString()}
-                            </td>
-                          </tr>
-                        ))}
+                        {(data.cases ?? []).flatMap((c) =>
+                          casePayments(c).map((p, idx) => (
+                            <tr
+                              key={`${c.visitId}-${idx}`}
+                              className="border-b border-[color-mix(in_srgb,var(--foreground)_6%,transparent)] last:border-0"
+                            >
+                              <td className="py-2.5 pe-3 font-mono text-secondary whitespace-nowrap">
+                                {p.date}
+                              </td>
+                              <td className="py-2.5 pe-3 font-medium text-primary max-w-[140px] truncate">
+                                {c.patientName}
+                              </td>
+                              <td className="py-2.5 pe-3 font-mono text-end text-primary">
+                                {p.paidEGP.toLocaleString()}
+                              </td>
+                              <td className="py-2.5 pe-3 font-mono text-end text-secondary">
+                                {p.caseCostEGP > 0 ? p.caseCostEGP.toLocaleString() : "—"}
+                              </td>
+                              <td className="py-2.5 pe-3 text-muted max-w-[120px] truncate">
+                                {p.caseCostEGP > 0 ? c.caseCostNote || "—" : "—"}
+                              </td>
+                              <td className="py-2.5 pe-3 font-mono text-end text-primary">
+                                {p.splitBasisEGP.toLocaleString()}
+                              </td>
+                              <td className="py-2.5 pe-3 font-mono text-end text-secondary">
+                                {p.doctorEGP.toLocaleString()}{" "}
+                                <span className="text-[10px] text-muted">{p.doctorPercent}%</span>
+                              </td>
+                              <td className="py-2.5 pe-3 font-mono text-end text-secondary">
+                                {p.assistantEGP.toLocaleString()}
+                              </td>
+                              <td className="py-2.5 pe-3 font-mono text-end text-secondary">
+                                {p.referralEGP > 0 ? p.referralEGP.toLocaleString() : "—"}
+                              </td>
+                              <td className="py-2.5 font-mono text-end font-semibold text-gold">
+                                {p.clinicEGP.toLocaleString()}
+                              </td>
+                            </tr>
+                          ))
+                        )}
                       </tbody>
                       <tfoot>
                         <tr className="border-t border-[color-mix(in_srgb,var(--foreground)_12%,transparent)] font-semibold">
@@ -521,60 +551,68 @@ export default function ReportsPage() {
                         className="rounded-lg border border-[var(--border-subtle)] bg-white px-3 py-3 space-y-2 text-xs"
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <span className="font-semibold text-primary block truncate">
-                              {c.patientName}
-                            </span>
-                            <span className="font-mono text-[10px] text-muted">
-                              {(c.collectedOn ?? c.occurredAt).slice(0, 10)}
-                            </span>
-                          </div>
+                          <span className="font-semibold text-primary block truncate min-w-0">
+                            {c.patientName}
+                          </span>
                           <span className="font-mono font-bold text-gold shrink-0">
                             {money(c.paidEGP, currency)}
                           </span>
                         </div>
-                        <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[10px]">
-                          <span className="text-muted">{t.colCost}</span>
-                          <span className="font-mono text-end text-secondary">
-                            {c.caseCostEGP > 0
-                              ? `${c.caseCostEGP.toLocaleString()} ${currency}${
-                                  c.caseCostNote ? ` · ${c.caseCostNote}` : ""
-                                }`
-                              : "—"}
-                          </span>
-                          <span className="text-muted">{t.colAfterCosts}</span>
-                          <span className="font-mono text-end text-primary">
-                            {money(c.splitBasisEGP, currency)}
-                          </span>
-                          <span className="text-muted">
-                            {t.colDoctor} {c.doctorPercent}%
-                          </span>
-                          <span className="font-mono text-end">
-                            {money(c.doctorEGP, currency)}
-                          </span>
-                          <span className="text-muted">
-                            {t.colAssistant} {c.assistantPercent}%
-                          </span>
-                          <span className="font-mono text-end">
-                            {money(c.assistantEGP, currency)}
-                          </span>
-                          {c.referralEGP > 0 && (
-                            <>
+                        {casePayments(c).map((p, idx) => (
+                          <div
+                            key={`${c.visitId}-${idx}`}
+                            className="rounded-md bg-[color-mix(in_srgb,var(--foreground)_3%,transparent)] px-2.5 py-2 space-y-1"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-mono text-[10px] text-muted">{p.date}</span>
+                              <span className="font-mono font-semibold text-primary">
+                                {money(p.paidEGP, currency)}
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[10px]">
+                              <span className="text-muted">{t.colCost}</span>
+                              <span className="font-mono text-end text-secondary">
+                                {p.caseCostEGP > 0
+                                  ? `${p.caseCostEGP.toLocaleString()} ${currency}${
+                                      c.caseCostNote ? ` · ${c.caseCostNote}` : ""
+                                    }`
+                                  : "—"}
+                              </span>
+                              <span className="text-muted">{t.colAfterCosts}</span>
+                              <span className="font-mono text-end text-primary">
+                                {money(p.splitBasisEGP, currency)}
+                              </span>
                               <span className="text-muted">
-                                {t.colReferrer} {c.referralPercent}%
+                                {t.colDoctor} {p.doctorPercent}%
                               </span>
                               <span className="font-mono text-end">
-                                {money(c.referralEGP, currency)}
+                                {money(p.doctorEGP, currency)}
                               </span>
-                            </>
-                          )}
-                          <span className="text-muted font-semibold text-primary">
-                            {t.colClinic} {c.orgPercent}%
-                          </span>
-                          <span className="font-mono text-end font-bold text-gold">
-                            {money(c.clinicEGP, currency)}
-                          </span>
-                        </div>
+                              <span className="text-muted">
+                                {t.colAssistant} {p.assistantPercent}%
+                              </span>
+                              <span className="font-mono text-end">
+                                {money(p.assistantEGP, currency)}
+                              </span>
+                              {p.referralEGP > 0 && (
+                                <>
+                                  <span className="text-muted">
+                                    {t.colReferrer} {p.referralPercent}%
+                                  </span>
+                                  <span className="font-mono text-end">
+                                    {money(p.referralEGP, currency)}
+                                  </span>
+                                </>
+                              )}
+                              <span className="text-muted font-semibold text-primary">
+                                {t.colClinic} {p.orgPercent}%
+                              </span>
+                              <span className="font-mono text-end font-bold text-gold">
+                                {money(p.clinicEGP, currency)}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
                       </div>
                     ))}
                     <div className="rounded-lg border border-[var(--gold-primary)]/40 bg-white px-3 py-3 space-y-1 text-xs">

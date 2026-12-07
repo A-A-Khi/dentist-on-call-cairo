@@ -218,7 +218,24 @@ export interface ReportTimeBucket {
   treatmentValueEGP: number;
 }
 
+/** One collected payment of a case: its own lab-cost deduction and share split, dated when paid. */
+export interface ReportCasePayment {
+  date: string;
+  paidEGP: number;
+  caseCostEGP: number;
+  splitBasisEGP: number;
+  doctorEGP: number;
+  assistantEGP: number;
+  referralEGP: number;
+  clinicEGP: number;
+  doctorPercent: number;
+  assistantPercent: number;
+  referralPercent: number;
+  orgPercent: number;
+}
+
 export interface ReportCaseRow {
+  payments?: ReportCasePayment[];
   visitId: string;
   occurredAt: string;
   /** Day the money in this row was collected (balances paid later land here, not on the case date). */
