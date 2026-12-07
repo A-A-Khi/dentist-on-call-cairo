@@ -197,24 +197,46 @@ def test_balance_paid_later_counts_in_payment_month_not_visit_month() -> None:
     assert after[amr_lines[1].id]["doctor"] == 3_500
 
 
-def test_balance_paid_in_same_month_is_one_line() -> None:
+def test_balance_paid_later_in_same_month_ranks_after_cases_already_collected() -> None:
+    """Amr's balance recorded 7 Dec must not push the 4 Dec case into a lower tier."""
     cairo = ZoneInfo("Africa/Cairo")
-    lines = split_visit_into_payment_lines(
+    doctor_id = uuid4()
+    big = VisitShareInput(
+        id=uuid4(),
+        doctor_id=doctor_id,
+        occurred_at=datetime(2026, 11, 15, 12, 0, tzinfo=cairo),
+        paid_egp=90_000,
+        case_cost_egp=0,
+        assistant_percent=15,
+        referral_percent=0,
+    )
+    amr_lines = split_visit_into_payment_lines(
         visit_id=uuid4(),
-        doctor_id=uuid4(),
-        occurred_at=datetime(2026, 11, 12, 12, 0, tzinfo=cairo),
-        paid_egp=15_000,
+        doctor_id=doctor_id,
+        occurred_at=datetime(2026, 11, 30, 12, 0, tzinfo=cairo),
+        paid_egp=26_500,
         case_cost_egp=0,
         assistant_percent=15,
         referral_percent=0,
         payments=[
-            PaymentEvent(datetime(2026, 11, 12, 12, 0, tzinfo=cairo), 5_000),
-            PaymentEvent(datetime(2026, 11, 25, 12, 0, tzinfo=cairo), 10_000),
+            PaymentEvent(datetime(2026, 11, 30, 12, 0, tzinfo=cairo), 16_500),
+            PaymentEvent(datetime(2026, 12, 7, 12, 0, tzinfo=cairo), 10_000),  # same clinic month
         ],
     )
-    assert len(lines) == 1
-    assert lines[0].paid_egp == 15_000
-    assert lines[0].occurred_at.date() == date(2026, 11, 12)
+    assert [ln.paid_egp for ln in amr_lines] == [16_500, 10_000]
+    nafeen = VisitShareInput(
+        id=uuid4(),
+        doctor_id=doctor_id,
+        occurred_at=datetime(2026, 12, 4, 12, 0, tzinfo=cairo),
+        paid_egp=1_000,
+        case_cost_egp=0,
+        assistant_percent=15,
+        referral_percent=0,
+    )
+    before = compute_share_amounts_by_visit([big, amr_lines[0], nafeen])
+    after = compute_share_amounts_by_visit([big, amr_lines[0], nafeen, amr_lines[1]])
+    assert after[nafeen.id] == before[nafeen.id]
+    assert after[big.id] == before[big.id]
 
 
 def test_unrecorded_paid_amount_falls_back_to_visit_date_and_cost_hits_earliest_money() -> None:

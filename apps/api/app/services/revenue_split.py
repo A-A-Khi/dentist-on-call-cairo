@@ -330,14 +330,16 @@ def split_visit_into_payment_lines(
     referral_percent: int,
     payments: Sequence[PaymentEvent],
 ) -> list[VisitShareInput]:
-    """Turn a visit's collected money into dated lines (one per clinic month it was collected in).
+    """Turn a visit's collected money into dated lines (one per recorded payment).
+
+    Each payment keeps its own collection moment, even inside the visit's own clinic month:
+    a balance paid on 7 Dec ranks *after* cases already collected on 4 Dec, so it can never
+    push those earlier cases into a lower doctor-share tier.
 
     * Payments are never dated before the visit itself.
     * Any paid amount not backed by a recorded payment (legacy data) counts at the visit date.
     * Payments beyond `paid_egp` (e.g. later reduced) are trimmed from the most recent first.
     * The visit's case cost is deducted from the earliest money first.
-    * Payments collected in the same clinic month collapse into one line, so a visit paid
-      entirely within its own month behaves exactly like a single dated payment.
     """
     paid = max(0, int(paid_egp))
     if paid <= 0:
@@ -364,17 +366,9 @@ def split_visit_into_payment_lines(
     elif total < paid:
         events.insert(0, PaymentEvent(visit_start, paid - total))
 
-    merged: list[list[Any]] = []  # [paid_at, amount, clinic_month_key]
-    for ev in events:
-        month = clinic_month_key(visit_local_date(ev.paid_at))
-        if merged and merged[-1][2] == month:
-            merged[-1][1] += ev.amount_egp
-        else:
-            merged.append([ev.paid_at, ev.amount_egp, month])
-
     remaining_cost = max(0, int(case_cost_egp))
     lines: list[VisitShareInput] = []
-    for idx, (paid_at, amount, _month) in enumerate(merged):
+    for idx, (paid_at, amount) in enumerate((e.paid_at, e.amount_egp) for e in events):
         absorbed = min(remaining_cost, amount)
         remaining_cost -= absorbed
         lines.append(
