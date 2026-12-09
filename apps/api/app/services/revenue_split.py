@@ -5,9 +5,9 @@ case basis (paid − case costs). Clinic months run Africa/Cairo and start on th
 11th (e.g. 11 Nov → 10 Dec, then 11 Dec → 10 Jan):
 
   0 – 50,000   → 35%
-  50,001 – 100,000 → 20%
-  100,001 – 200,000 → 10%
-  above 200,000 → 5%
+  50,001 – 150,000 → 20%
+  150,001 – 225,000 → 10%
+  above 225,000 → 5%
 
 Visits before the policy date keep the legacy fixed 35% doctor share.
 
@@ -41,8 +41,8 @@ MAX_REFERRAL_PERCENT = 100 - DOCTOR_SHARE_PERCENT - ASSISTANT_SHARE_PERCENT  # 5
 # Progressive doctor commission (marginal brackets on monthly net basis EGP).
 DOCTOR_SHARE_BRACKETS: tuple[tuple[int | None, int], ...] = (
     (50_000, 35),
-    (100_000, 20),
-    (200_000, 10),
+    (150_000, 20),
+    (225_000, 10),
     (None, 5),
 )
 

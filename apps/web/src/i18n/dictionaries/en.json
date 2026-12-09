@@ -370,7 +370,7 @@
       "assistantShare": "Assistant 15%",
       "referralShare": "Referrer Share"
     },
-    "splitHelp": "Net clinic profit = clinic share after case costs, tiered doctor share on monthly net cases (35% to 50k, then 20% to 100k, then 10% to 200k, then 5%), assistant 15%, and referrer % − expenses. Clinic month starts on the 11th (from 11 Nov 2026).",
+    "splitHelp": "Net clinic profit = clinic share after case costs, tiered doctor share on monthly net cases (35% to 50k, then 20% to 150k, then 10% to 225k, then 5%), assistant 15%, and referrer % − expenses. Clinic month starts on the 11th (from 11 Nov 2026).",
     "transactionRegister": "Clinical Transactions Register",
     "postTransaction": "Post Transaction",
     "editTransaction": "Edit entry",

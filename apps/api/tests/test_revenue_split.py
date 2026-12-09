@@ -36,7 +36,7 @@ def test_progressive_spans_brackets() -> None:
 
 
 def test_progressive_top_band() -> None:
-    assert progressive_doctor_egp(10_000, 200_000) == 500  # 5%
+    assert progressive_doctor_egp(10_000, 225_000) == 500  # 5%
 
 
 def test_monthly_sequence_applies_tiers() -> None:
@@ -56,7 +56,7 @@ def test_monthly_sequence_applies_tiers() -> None:
             id=uuid4(),
             doctor_id=doctor_id,
             occurred_at=datetime(2026, 11, 13, 10, 0, tzinfo=UTC),
-            paid_egp=50_000,
+            paid_egp=100_000,
             case_cost_egp=0,
             assistant_percent=15,
             referral_percent=0,
@@ -65,6 +65,15 @@ def test_monthly_sequence_applies_tiers() -> None:
             id=uuid4(),
             doctor_id=doctor_id,
             occurred_at=datetime(2026, 11, 14, 10, 0, tzinfo=UTC),
+            paid_egp=75_000,
+            case_cost_egp=0,
+            assistant_percent=15,
+            referral_percent=0,
+        ),
+        VisitShareInput(
+            id=uuid4(),
+            doctor_id=doctor_id,
+            occurred_at=datetime(2026, 11, 15, 10, 0, tzinfo=UTC),
             paid_egp=20_000,
             case_cost_egp=0,
             assistant_percent=15,
@@ -72,9 +81,10 @@ def test_monthly_sequence_applies_tiers() -> None:
         ),
     ]
     amounts = compute_share_amounts_by_visit(visits)
-    assert amounts[visits[0].id]["doctor"] == 17_500  # 35% of 50k
-    assert amounts[visits[1].id]["doctor"] == 10_000  # 20% of next 50k
-    assert amounts[visits[2].id]["doctor"] == 2_000  # 10% of next 20k
+    assert amounts[visits[0].id]["doctor"] == 17_500  # 35% of 50k (0–50k)
+    assert amounts[visits[1].id]["doctor"] == 20_000  # 20% of next 100k (50k–150k)
+    assert amounts[visits[2].id]["doctor"] == 7_500  # 10% of next 75k (150k–225k)
+    assert amounts[visits[3].id]["doctor"] == 1_000  # 5% above 225k
 
 
 def test_pre_policy_stays_fixed_35() -> None:
