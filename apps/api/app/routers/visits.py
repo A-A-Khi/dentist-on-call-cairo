@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -25,7 +25,7 @@ from app.models.enums import (
     VisitStatus,
 )
 from app.models.identity import AssistantProfile, DoctorProfile, User
-from app.services.clinic_time import clinic_date_str, clinic_time_str
+from app.services.clinic_time import CLINIC_TZ, clinic_date_str, clinic_time_str
 from app.models.operations import CaseStream, FinancialCategory, FinancialTransaction
 from app.models.patients import Patient, Visit, VisitProcedure
 from app.models.scheduling import Appointment, AppointmentStatusEvent
@@ -66,6 +66,18 @@ class VisitCreateRequest(BaseModel):
 
 class VisitPaymentRequest(BaseModel):
     amount_egp: int = Field(..., gt=0)
+    collected_on: date | None = None
+
+
+def _validated_collected_on(value: date | None) -> date | None:
+    if value is None:
+        return None
+    if value > clinic_today():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Collection date cannot be in the future.",
+        )
+    return value
 
 
 class VisitUpdateRequest(BaseModel):
@@ -79,6 +91,8 @@ class VisitUpdateRequest(BaseModel):
     case_cost_egp: int | None = None
     case_cost_note: str | None = None
     paid_egp: int | None = Field(default=None, ge=0)
+    # Collection date for any new money added by this edit (defaults to today).
+    paid_on: date | None = None
     source_stream_id: UUID | None = None
     doctor_id: UUID | None = None
     assistant_id: UUID | None = None
@@ -239,6 +253,7 @@ def _apply_visit_paid(
     patient: Patient,
     visit: Visit,
     target_paid_egp: int,
+    collected_on: date | None = None,
 ) -> None:
     target = max(0, int(target_paid_egp))
     total = _egp(visit.total_cost_minor)
@@ -259,6 +274,7 @@ def _apply_visit_paid(
             visit=visit,
             doctor_id=visit.doctor_id,
             amount_egp=target - old,
+            collected_on=collected_on,
             description=(
                 f"Payment adjusted to {target} EGP (+{target - old}) "
                 f"- {patient.full_name} ({patient.patient_code})"
@@ -279,6 +295,7 @@ def _post_visit_revenue(
     doctor_id: UUID,
     amount_egp: int,
     description: str,
+    collected_on: date | None = None,
 ) -> None:
     if amount_egp <= 0:
         return
@@ -298,7 +315,8 @@ def _post_visit_revenue(
             visit_id=visit.id,
             doctor_id=doctor_id,
             # Collection date drives which clinic month this money (and doctor tier) lands in.
-            effective_on=clinic_today(),
+            # Admins may assign an earlier collection date for money received on a past day.
+            effective_on=collected_on or clinic_today(),
             status=TransactionStatus.POSTED,
             created_by_user_id=user_id,
         )
@@ -779,6 +797,7 @@ def update_visit(
             patient=patient,
             visit=visit,
             target_paid_egp=target_paid,
+            collected_on=_validated_collected_on(payload.paid_on),
         )
 
     if payload.procedures is not None:
@@ -813,6 +832,7 @@ def update_visit(
             patient=patient,
             visit=visit,
             target_paid_egp=target_paid,
+            collected_on=_validated_collected_on(payload.paid_on),
         )
 
     if payload.status is not None:
@@ -857,6 +877,123 @@ def update_visit(
         patient,
         include_financials=current_user.role == UserRole.ADMIN,
     )
+
+
+class VisitPaymentDateRequest(BaseModel):
+    collected_on: date
+
+
+def _visit_for_admin(session: DatabaseSession, current_user: CurrentUser, visit_id: UUID) -> Visit:
+    visit = session.scalar(
+        select(Visit).where(
+            Visit.id == visit_id,
+            Visit.organization_id == current_user.organization_id,
+        )
+    )
+    if not visit:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Visit not found.")
+    return visit
+
+
+def _visit_payment_rows(session: DatabaseSession, visit: Visit) -> list[dict[str, Any]]:
+    txs = session.scalars(
+        select(FinancialTransaction)
+        .where(
+            FinancialTransaction.visit_id == visit.id,
+            FinancialTransaction.type == TransactionType.REVENUE,
+            FinancialTransaction.status == TransactionStatus.POSTED,
+        )
+        .order_by(FinancialTransaction.effective_on.asc(), FinancialTransaction.created_at.asc())
+    ).all()
+    return [
+        {
+            "id": str(tx.id),
+            "amountEGP": (tx.amount_minor or 0) // 100,
+            "collectedOn": tx.effective_on.isoformat(),
+            "description": tx.description or "",
+        }
+        for tx in txs
+    ]
+
+
+@router.get(
+    "/visits/{visit_id}/payments",
+    dependencies=[Depends(require_roles(UserRole.ADMIN))],
+)
+def list_visit_payments(
+    visit_id: UUID,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+) -> list[dict[str, Any]]:
+    visit = _visit_for_admin(session, current_user, visit_id)
+    return _visit_payment_rows(session, visit)
+
+
+@router.patch(
+    "/visits/{visit_id}/payments/{payment_id}",
+    dependencies=[Depends(require_csrf), Depends(require_roles(UserRole.ADMIN))],
+)
+def update_visit_payment_date(
+    visit_id: UUID,
+    payment_id: UUID,
+    payload: VisitPaymentDateRequest,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+) -> list[dict[str, Any]]:
+    """Move one collected payment to the day it was really received.
+
+    Doctor shares depend on the clinic month the money lands in, so both the month it
+    left and the month it moved into are recalculated.
+    """
+    visit = _visit_for_admin(session, current_user, visit_id)
+    tx = session.scalar(
+        select(FinancialTransaction).where(
+            FinancialTransaction.id == payment_id,
+            FinancialTransaction.visit_id == visit.id,
+            FinancialTransaction.organization_id == current_user.organization_id,
+            FinancialTransaction.type == TransactionType.REVENUE,
+            FinancialTransaction.status == TransactionStatus.POSTED,
+        )
+    )
+    if tx is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment not found.")
+
+    new_day = _validated_collected_on(payload.collected_on)
+    old_day = tx.effective_on
+    if new_day is None or new_day == old_day:
+        return _visit_payment_rows(session, visit)
+
+    tx.effective_on = new_day
+    session.flush()
+    for day in {old_day, new_day}:
+        persist_doctor_month_shares(
+            session,
+            visit.doctor_id,
+            datetime(day.year, day.month, day.day, 12, 0, tzinfo=CLINIC_TZ),
+        )
+    _persist_visit_share_snapshots(session, visit)
+
+    patient = session.get(Patient, visit.patient_id)
+    session.add(
+        AuditLog(
+            id=uuid4(),
+            organization_id=current_user.organization_id,
+            actor_user_id=current_user.user_id,
+            actor_role=current_user.role.value,
+            action="VISIT_PAYMENT_DATE_UPDATED",
+            target_type="financial_transactions",
+            target_id=tx.id,
+            description=(
+                f"Payment of {(tx.amount_minor or 0) // 100} EGP moved from {old_day.isoformat()} "
+                f"to {new_day.isoformat()}"
+                + (f" - {patient.full_name} ({patient.patient_code})" if patient else "")
+            ),
+            occurred_at=datetime.now(UTC),
+            metadata_json={"visit_id": str(visit.id), "from": old_day.isoformat(), "to": new_day.isoformat()},
+        )
+    )
+    session.commit()
+    return _visit_payment_rows(session, visit)
 
 
 @router.delete(
@@ -954,6 +1091,7 @@ def record_visit_payment(
         visit=visit,
         doctor_id=visit.doctor_id,
         amount_egp=payload.amount_egp,
+        collected_on=_validated_collected_on(payload.collected_on),
         description=(
             f"Visit balance payment {payload.amount_egp} EGP "
             f"(remaining {new_remaining}) - {patient.full_name} ({patient.patient_code})"

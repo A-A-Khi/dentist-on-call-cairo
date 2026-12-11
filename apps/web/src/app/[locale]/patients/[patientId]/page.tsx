@@ -11,6 +11,7 @@ import { Modal } from "../../../../components/ui/Modal";
 import { Tabs } from "../../../../components/ui/Tabs";
 import { getDictionarySync } from "../../../../i18n/get-dictionary";
 import {
+  clinicDateInputValue,
   deletePatientRecord,
   fetchPatientById,
   fetchPatientVisits,
@@ -48,6 +49,8 @@ export default function PatientProfilePage() {
   const [payingVisitId, setPayingVisitId] = useState<string | null>(null);
   const [paymentMode, setPaymentMode] = useState<"add" | "edit">("add");
   const [paymentAmount, setPaymentAmount] = useState("");
+  // Date the money was actually received (defaults to today; can be an earlier day).
+  const [paymentDate, setPaymentDate] = useState(() => clinicDateInputValue());
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [isPaying, setIsPaying] = useState(false);
   const [isAdmin, setIsAdmin] = useState(
@@ -102,7 +105,7 @@ export default function PatientProfilePage() {
     setIsPaying(true);
     setPaymentError(null);
     try {
-      const updated = await recordVisitPayment(visit.id, amount);
+      const updated = await recordVisitPayment(visit.id, amount, paymentDate);
       setVisits((prev) =>
         prev.map((v) =>
           v.id === visit.id
@@ -135,7 +138,7 @@ export default function PatientProfilePage() {
     setIsPaying(true);
     setPaymentError(null);
     try {
-      const updated = await updateClinicalVisit(visit.id, { paidEGP: amount });
+      const updated = await updateClinicalVisit(visit.id, { paidEGP: amount, paidOn: paymentDate });
       setVisits((prev) =>
         prev.map((v) =>
           v.id === visit.id
@@ -683,6 +686,16 @@ export default function PatientProfilePage() {
 
                           {payingVisitId === v.id ? (
                             <div className="space-y-2">
+                              <label className="block text-[11px] text-secondary space-y-1">
+                                <span>{locale === "ar" ? "تاريخ استلام المبلغ" : "Date received"}</span>
+                                <input
+                                  type="date"
+                                  value={paymentDate}
+                                  max={clinicDateInputValue()}
+                                  onChange={(e) => setPaymentDate(e.target.value)}
+                                  className="w-full glass rounded-xl px-3 py-2 text-xs font-mono focus:border-[#caa95a] focus:outline-none"
+                                />
+                              </label>
                               <input
                                 type="number"
                                 min={paymentMode === "edit" ? 0 : 1}

@@ -10,7 +10,11 @@ import { Textarea } from "../../../../../../../components/ui/Textarea";
 import { Button, ButtonLink } from "../../../../../../../components/ui/Button";
 import { getDictionarySync } from "../../../../../../../i18n/get-dictionary";
 import {
+  clinicDateInputValue,
   deleteClinicalVisit,
+  fetchVisitPayments,
+  updateVisitPaymentDate,
+  type VisitPaymentRecord,
   fetchAssistants,
   fetchCaseStreams,
   fetchDoctors,
@@ -52,6 +56,8 @@ export default function EditVisitPage() {
     () => (getStoredSessionUser()?.role ?? "ADMIN") === "ADMIN"
   );
   const [paidAmountEGP, setPaidAmountEGP] = useState(0);
+  // Date the money was received; applies only to money added in this save.
+  const [paidOn, setPaidOn] = useState(() => clinicDateInputValue());
   const [caseCost, setCaseCost] = useState(0);
   const [caseCostNote, setCaseCostNote] = useState("");
   const [streams, setStreams] = useState<CaseStream[]>([]);
@@ -61,6 +67,9 @@ export default function EditVisitPage() {
   const [assistants, setAssistants] = useState<Assistant[]>([]);
   const [assistantId, setAssistantId] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
+  const [payments, setPayments] = useState<VisitPaymentRecord[]>([]);
+  const [paymentDates, setPaymentDates] = useState<Record<string, string>>({});
+  const [savingPaymentId, setSavingPaymentId] = useState<string | null>(null);
 
   const [chiefComplaint, setChiefComplaint] = useState("");
   const [clinicalFindings, setClinicalFindings] = useState("");
@@ -187,6 +196,7 @@ export default function EditVisitPage() {
         caseCostEGP: Math.max(0, caseCost),
         caseCostNote: caseCostNote.trim() || null,
         paidEGP: paidToSave,
+        paidOn,
         sourceStreamId: sourceStreamId || null,
         doctorId: doctorId || undefined,
         assistantId: assistantId || null,
@@ -202,6 +212,43 @@ export default function EditVisitPage() {
             : "Could not save visit changes."
       );
       setIsSaving(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!visitId) return;
+    let cancelled = false;
+    void fetchVisitPayments(visitId).then((rows) => {
+      if (!cancelled) setPayments(rows);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [visitId]);
+
+  const handleSavePaymentDate = async (paymentId: string) => {
+    const next = paymentDates[paymentId];
+    if (!next) return;
+    setSavingPaymentId(paymentId);
+    setError(null);
+    try {
+      const rows = await updateVisitPaymentDate(visitId, paymentId, next);
+      setPayments(rows);
+      setPaymentDates((prev) => {
+        const copy = { ...prev };
+        delete copy[paymentId];
+        return copy;
+      });
+    } catch (err) {
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : isAr
+            ? "تعذر تحديث تاريخ الدفعة."
+            : "Could not update the payment date."
+      );
+    } finally {
+      setSavingPaymentId(null);
     }
   };
 
@@ -482,6 +529,17 @@ export default function EditVisitPage() {
                 }
                 className="mt-1 w-full rounded-lg glass px-2 py-1 text-xs font-mono font-bold text-primary focus:border-[#caa95a] focus:outline-none"
               />
+              <label className="block text-muted mt-2" htmlFor="paid-on">
+                {isAr ? "تاريخ استلام المبلغ" : "Date received"}
+              </label>
+              <input
+                id="paid-on"
+                type="date"
+                value={paidOn}
+                max={clinicDateInputValue()}
+                onChange={(e) => setPaidOn(e.target.value)}
+                className="mt-1 w-full rounded-lg glass px-2 py-1 text-xs font-mono text-primary focus:border-[#caa95a] focus:outline-none"
+              />
             </div>
             <div>
               <span className="text-muted block">{dict.patientProfile.remainingBalance}</span>
@@ -528,6 +586,47 @@ export default function EditVisitPage() {
           <p className="text-[11px] text-muted">{dict.visitEdit.paymentNote}</p>
         </PageSection>
         </div>
+
+        {payments.length > 0 ? (
+          <PageSection
+            title={isAr ? "الدفعات وتاريخ الاستلام" : "Payments & date received"}
+            description={
+              isAr
+                ? "غيّر تاريخ استلام كل دفعة. الدفعة تنتقل إلى الشهر الإكلينيكي المطابق ويُعاد حساب نسبة الطبيب."
+                : "Change the day each payment was received. It moves to the matching clinic month and the doctor share is recalculated."
+            }
+          >
+            <div className="space-y-2">
+              {payments.map((p) => {
+                const currentValue = paymentDates[p.id] ?? p.collectedOn;
+                const changed = currentValue !== p.collectedOn;
+                return (
+                  <div key={p.id} className="flex flex-wrap items-center gap-3 text-xs">
+                    <span className="font-mono font-bold text-primary">
+                      {p.amountEGP.toLocaleString()} {dict.patientProfile.currency}
+                    </span>
+                    <input
+                      type="date"
+                      value={currentValue}
+                      max={clinicDateInputValue()}
+                      onChange={(e) => setPaymentDates((prev) => ({ ...prev, [p.id]: e.target.value }))}
+                      className="glass rounded-lg px-2 py-1 font-mono text-primary focus:border-[#caa95a] focus:outline-none"
+                    />
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={!changed || savingPaymentId === p.id}
+                      onClick={() => void handleSavePaymentDate(p.id)}
+                    >
+                      {isAr ? "حفظ التاريخ" : "Save date"}
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          </PageSection>
+        ) : null}
 
         <div id="edit-step-notes">
         <PageSection title={isAr ? "ملاحظات" : "Notes"}>

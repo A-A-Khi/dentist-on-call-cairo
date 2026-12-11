@@ -640,9 +640,51 @@ export async function recordClinicalVisit(input: CreateVisitInput): Promise<{ id
   }
 }
 
+export interface VisitPaymentRecord {
+  id: string;
+  amountEGP: number;
+  /** Day the money was received (YYYY-MM-DD, Cairo). */
+  collectedOn: string;
+  description: string;
+}
+
+export async function fetchVisitPayments(visitId: string): Promise<VisitPaymentRecord[]> {
+  try {
+    const data = await apiClient<VisitPaymentRecord[]>(`/visits/${encodeURIComponent(visitId)}/payments`);
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function updateVisitPaymentDate(
+  visitId: string,
+  paymentId: string,
+  collectedOn: string
+): Promise<VisitPaymentRecord[]> {
+  return apiClient<VisitPaymentRecord[]>(
+    `/visits/${encodeURIComponent(visitId)}/payments/${encodeURIComponent(paymentId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ collected_on: collectedOn }),
+    }
+  );
+}
+
+/** Today's date in Cairo as YYYY-MM-DD (for date inputs). */
+export function clinicDateInputValue(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Cairo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
 export async function recordVisitPayment(
   visitId: string,
-  amountEGP: number
+  amountEGP: number,
+  collectedOn?: string
 ): Promise<{
   id: string;
   totalCostEGP: number;
@@ -659,7 +701,7 @@ export async function recordVisitPayment(
       revenueShare?: RevenueShare;
     }>(`/visits/${encodeURIComponent(visitId)}/payments`, {
       method: "POST",
-      body: JSON.stringify({ amount_egp: amountEGP }),
+      body: JSON.stringify({ amount_egp: amountEGP, collected_on: collectedOn || null }),
     });
 
     const visits = getLocal<Visit[]>(STORAGE_KEYS.VISITS, []);
@@ -776,6 +818,8 @@ export interface UpdateVisitInput {
   caseCostEGP?: number;
   caseCostNote?: string | null;
   paidEGP?: number;
+  /** Collection date (YYYY-MM-DD) for any new money in this edit. */
+  paidOn?: string;
   sourceStreamId?: string | null;
   doctorId?: string;
   assistantId?: string | null;
@@ -800,6 +844,7 @@ export async function updateClinicalVisit(visitId: string, input: UpdateVisitInp
         case_cost_egp: input.caseCostEGP,
         case_cost_note: input.caseCostNote,
         paid_egp: input.paidEGP,
+        paid_on: input.paidOn || null,
         source_stream_id: input.sourceStreamId,
         ...(input.doctorId !== undefined ? { doctor_id: input.doctorId } : {}),
         ...(input.assistantId !== undefined ? { assistant_id: input.assistantId } : {}),
