@@ -1074,6 +1074,121 @@ export default function FinancialsPage() {
                 </div>
               )}
             </PageSection>
+
+            {/* Monthly net profit chart (clinic months: 11th -> 10th) */}
+            <PageSection
+              title={
+                isAr
+                  ? "صافي الربح الشهري (من 11 إلى 10)"
+                  : "Monthly net profit (11th – 10th)"
+              }
+              description={
+                isAr
+                  ? "حصة العيادة − المصروفات لكل شهر عيادة من يوم 11 حتى يوم 10 من الشهر التالي"
+                  : "Clinic share − expenses for each clinic month from the 11th through the 10th of the next month"
+              }
+            >
+              {!summary?.monthlyProfit || summary.monthlyProfit.length === 0 ? (
+                <p className="text-xs text-muted">
+                  {isAr ? "لا توجد بيانات شهرية بعد." : "No monthly profit data yet."}
+                </p>
+              ) : (
+                (() => {
+                  const rows = summary.monthlyProfit;
+                  const maxAbs = Math.max(
+                    1,
+                    ...rows.map((r) => Math.abs(r.netProfitEGP))
+                  );
+                  const formatRangeLabel = (startDate: string, endDate: string) => {
+                    const [, sm, sd] = startDate.split("-");
+                    const [, em, ed] = endDate.split("-");
+                    return `${Number(sd)}/${Number(sm)} – ${Number(ed)}/${Number(em)}`;
+                  };
+                  return (
+                    <div className="space-y-4">
+                      <div className="overflow-x-auto pb-2">
+                        <div className="flex min-w-[320px] items-end gap-3 sm:gap-5 pt-6 pb-2 border-b border-[var(--border-subtle)]">
+                          {rows.map((row) => {
+                            const isPositive = row.netProfitEGP >= 0;
+                            const heightPct = Math.max(
+                              6,
+                              Math.round((Math.abs(row.netProfitEGP) / maxAbs) * 100)
+                            );
+                            return (
+                              <div
+                                key={row.monthKey}
+                                className="flex min-w-[84px] flex-1 flex-col items-center gap-2"
+                                title={`${row.startDate} → ${row.endDate}\n${
+                                  isAr ? "حصة العيادة" : "Clinic share"
+                                }: ${row.clinicShareEGP.toLocaleString()} ${currency}\n${
+                                  isAr ? "المصروفات" : "Expenses"
+                                }: ${row.expensesEGP.toLocaleString()} ${currency}\n${
+                                  isAr ? "صافي الربح" : "Net profit"
+                                }: ${row.netProfitEGP.toLocaleString()} ${currency}`}
+                              >
+                                <span
+                                  className={`font-mono text-[11px] font-semibold tabular-nums ${
+                                    isPositive ? "text-emerald-700" : "text-rose-700"
+                                  }`}
+                                >
+                                  {isPositive ? "+" : "−"}
+                                  {Math.abs(row.netProfitEGP).toLocaleString()}
+                                </span>
+                                <div className="flex h-40 w-full max-w-[52px] items-end justify-center rounded-t-md bg-[var(--bg-canvas)]/60 p-1">
+                                  <div
+                                    className={`w-full rounded-t-md transition-all ${
+                                      isPositive
+                                        ? "bg-emerald-600/85 hover:bg-emerald-600"
+                                        : "bg-rose-600/85 hover:bg-rose-600"
+                                    }`}
+                                    style={{ height: `${heightPct}%` }}
+                                  />
+                                </div>
+                                <div className="text-center">
+                                  <p className="font-mono text-[11px] font-medium text-primary whitespace-nowrap">
+                                    {formatRangeLabel(row.startDate, row.endDate)}
+                                  </p>
+                                  <p className="font-mono text-[10px] text-muted">
+                                    {row.startDate.slice(0, 4)}
+                                  </p>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                        {rows.map((row) => (
+                          <div
+                            key={`${row.monthKey}-detail`}
+                            className="flex items-center justify-between rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-xs"
+                          >
+                            <div>
+                              <p className="font-mono font-semibold text-primary">
+                                {formatRangeLabel(row.startDate, row.endDate)}
+                              </p>
+                              <p className="text-[10px] text-muted">
+                                {isAr ? "حصة" : "Share"}: {row.clinicShareEGP.toLocaleString()} ·{" "}
+                                {isAr ? "مصروفات" : "Exp"}: {row.expensesEGP.toLocaleString()}
+                              </p>
+                            </div>
+                            <span
+                              className={`font-mono font-semibold tabular-nums ${
+                                row.netProfitEGP >= 0 ? "text-emerald-700" : "text-rose-700"
+                              }`}
+                            >
+                              {row.netProfitEGP >= 0 ? "+" : "−"}
+                              {Math.abs(row.netProfitEGP).toLocaleString()} {currency}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()
+              )}
+            </PageSection>
           </>
         )}
       </div>

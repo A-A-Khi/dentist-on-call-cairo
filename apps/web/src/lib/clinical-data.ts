@@ -178,6 +178,15 @@ export interface ExpenseCategoryBreakdown {
   sharePercent: number;
 }
 
+export interface MonthlyProfitPoint {
+  monthKey: string;
+  startDate: string;
+  endDate: string;
+  clinicShareEGP: number;
+  expensesEGP: number;
+  netProfitEGP: number;
+}
+
 export interface FinancialSummary {
   grossCollectedEGP: number;
   caseCostsEGP?: number;
@@ -191,6 +200,7 @@ export interface FinancialSummary {
   expenseCount?: number;
   avgExpenseEGP?: number;
   expensesByCategory?: ExpenseCategoryBreakdown[];
+  monthlyProfit?: MonthlyProfitPoint[];
   netClinicProfitEGP: number;
   paidVisitCount: number;
   avgCaseEGP: number;

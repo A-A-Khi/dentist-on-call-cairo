@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -18,6 +18,8 @@ from app.services.investor_profit import (
 )
 from app.services.revenue_split import (
     build_payment_lines,
+    clinic_month_end_exclusive,
+    clinic_month_start,
     clinic_today,
     compute_share_amounts_by_visit,
     split_basis_egp,
@@ -441,6 +443,47 @@ def financial_summary(
     net_clinic_profit = clinic_share - total_expenses
     all_time_net_profit = (all_time_clinic_share + all_time_manual_revenue) - all_time_expenses
 
+    # Monthly net profit by clinic month (11th -> 10th of next month).
+    monthly_buckets: dict[date, dict[str, int]] = {}
+
+    def _month_bucket(day: date) -> dict[str, int]:
+        start = clinic_month_start(day)
+        b = monthly_buckets.get(start)
+        if b is None:
+            b = {"clinicShareEGP": 0, "expensesEGP": 0}
+            monthly_buckets[start] = b
+        return b
+
+    # Always include the current clinic month.
+    _month_bucket(clinic_today())
+
+    for line in lines:
+        amounts = share_by_line.get(line.id)
+        if not amounts:
+            continue
+        _month_bucket(visit_local_date(line.occurred_at))["clinicShareEGP"] += amounts["org"]
+
+    for tx in all_manual_revenue_txs:
+        _month_bucket(tx.effective_on)["clinicShareEGP"] += tx.amount_minor // 100
+
+    for tx in all_expense_txs:
+        _month_bucket(tx.effective_on)["expensesEGP"] += tx.amount_minor // 100
+
+    monthly_profit: list[dict[str, Any]] = []
+    for start in sorted(monthly_buckets.keys()):
+        end = clinic_month_end_exclusive(start) - timedelta(days=1)
+        b = monthly_buckets[start]
+        monthly_profit.append(
+            {
+                "monthKey": f"{start.year}-{start.month:02d}",
+                "startDate": start.isoformat(),
+                "endDate": end.isoformat(),
+                "clinicShareEGP": b["clinicShareEGP"],
+                "expensesEGP": b["expensesEGP"],
+                "netProfitEGP": b["clinicShareEGP"] - b["expensesEGP"],
+            }
+        )
+
     if ensure_default_investors(session, current_user.organization_id):
         session.commit()
     investor_profit = compute_investor_profit_payload(
@@ -462,6 +505,7 @@ def financial_summary(
         "expenseCount": expense_count,
         "avgExpenseEGP": avg_expense,
         "expensesByCategory": expenses_by_category,
+        "monthlyProfit": monthly_profit,
         "netClinicProfitEGP": net_clinic_profit,
         "paidVisitCount": paid_visit_count,
         "avgCaseEGP": avg_case,
