@@ -94,6 +94,7 @@ class VisitShareInput:
     assistant_percent: int
     referral_percent: int
     visit_id: UUID | None = None
+    doctor_percent_override: int | None = None
 
 
 def clamp_referral_percent(value: int | None) -> int:
@@ -248,7 +249,12 @@ def compute_share_amounts_by_visit(
         for visit in rows:
             basis = split_basis_egp(visit.paid_egp, visit.case_cost_egp)
             local = visit_local_date(visit.occurred_at)
-            if local >= FLAT_RATE_POLICY_DATE:
+            if visit.doctor_percent_override is not None:
+                override = max(0, min(100, int(visit.doctor_percent_override)))
+                doctor_egp = basis * override // 100
+                band = override
+                assistant_percent = visit.assistant_percent
+            elif local >= FLAT_RATE_POLICY_DATE:
                 doctor_egp = basis * FLAT_DOCTOR_SHARE_PERCENT // 100
                 band = FLAT_DOCTOR_SHARE_PERCENT
                 assistant_percent = FLAT_ASSISTANT_SHARE_PERCENT
@@ -292,6 +298,7 @@ def visit_to_share_input(visit: Visit) -> VisitShareInput:
         case_cost_egp=(visit.case_cost_minor or 0) // 100,
         assistant_percent=visit.assistant_share_percent,
         referral_percent=visit.referral_share_percent,
+        doctor_percent_override=visit.doctor_share_override_percent,
     )
 
 
@@ -338,6 +345,7 @@ def split_visit_into_payment_lines(
     assistant_percent: int,
     referral_percent: int,
     payments: Sequence[PaymentEvent],
+    doctor_percent_override: int | None = None,
 ) -> list[VisitShareInput]:
     """Turn a visit's collected money into dated lines (one per recorded payment).
 
@@ -390,6 +398,7 @@ def split_visit_into_payment_lines(
                 case_cost_egp=absorbed,
                 assistant_percent=assistant_percent,
                 referral_percent=referral_percent,
+                doctor_percent_override=doctor_percent_override,
             )
         )
     return lines
@@ -427,6 +436,7 @@ def build_payment_lines(session: Session, visits: Sequence[Visit]) -> list[Visit
                 assistant_percent=visit.assistant_share_percent,
                 referral_percent=visit.referral_share_percent,
                 payments=events_by_visit.get(visit.id, []),
+                doctor_percent_override=visit.doctor_share_override_percent,
             )
         )
     return lines

@@ -200,6 +200,33 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
                 )
             conn.execute(
                 text(
+                    "ALTER TABLE visits ADD COLUMN IF NOT EXISTS doctor_share_override_percent integer"
+                )
+            )
+            if conn.execute(
+                text(
+                    """
+                    INSERT INTO _startup_migrations (name)
+                    VALUES ('20261211_0015_dec10_custom_split')
+                    ON CONFLICT (name) DO NOTHING
+                    RETURNING name
+                    """
+                )
+            ).first():
+                conn.execute(
+                    text(
+                        """
+                        UPDATE visits
+                           SET doctor_share_override_percent = 20,
+                               doctor_share_percent = 20,
+                               assistant_share_percent = 15,
+                               org_share_percent = GREATEST(0, 100 - 20 - 15 - COALESCE(referral_share_percent, 0))
+                         WHERE (occurred_at AT TIME ZONE 'Africa/Cairo')::date = DATE '2026-12-10'
+                        """
+                    )
+                )
+            conn.execute(
+                text(
                     """
                     CREATE UNIQUE INDEX IF NOT EXISTS uq_visits_organization_external
                       ON visits (organization_id, external_source, external_ref)

@@ -169,6 +169,7 @@ class Visit(UUIDPrimaryKeyMixin, OrganizationScopedMixin, TimestampMixin, Base):
     )
     # Snapshot of case revenue split at visit creation (percents must sum to 100).
     doctor_share_percent: Mapped[int] = mapped_column(Integer, nullable=False, default=35)
+    doctor_share_override_percent: Mapped[int | None] = mapped_column(Integer)
     assistant_share_percent: Mapped[int] = mapped_column(Integer, nullable=False, default=15)
     referral_share_percent: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     org_share_percent: Mapped[int] = mapped_column(Integer, nullable=False, default=50)
