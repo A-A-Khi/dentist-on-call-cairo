@@ -11,9 +11,16 @@ import { Textarea } from "../../../../../../components/ui/Textarea";
 import { Button, ButtonLink } from "../../../../../../components/ui/Button";
 import { Badge } from "../../../../../../components/ui/Badge";
 import { getDictionarySync } from "../../../../../../i18n/get-dictionary";
-import { fetchCaseStreams, fetchPatientById, recordClinicalVisit } from "../../../../../../lib/clinical-api";
+import {
+  fetchAssistants,
+  fetchCaseStreams,
+  fetchDoctors,
+  fetchPatientById,
+  recordClinicalVisit,
+  type Assistant,
+} from "../../../../../../lib/clinical-api";
 import { PROCEDURE_PRICE_LIST, type PriceListItem } from "../../../../../../lib/price-list";
-import type { CaseStream, Patient } from "../../../../../../lib/clinical-data";
+import type { CaseStream, Doctor, Patient } from "../../../../../../lib/clinical-data";
 import { getStoredSessionUser } from "../../../../../../lib/session";
 
 interface ProcedureRow {
@@ -41,6 +48,10 @@ function NewVisitPageContent() {
   const [patientLoading, setPatientLoading] = useState(true);
   const [streams, setStreams] = useState<CaseStream[]>([]);
   const [sourceStreamId, setSourceStreamId] = useState("");
+  const [doctors, setDoctors] = useState<Doctor[]>([]);
+  const [doctorId, setDoctorId] = useState("");
+  const [assistants, setAssistants] = useState<Assistant[]>([]);
+  const [assistantId, setAssistantId] = useState("");
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [activeStep, setActiveStep] = useState("clinical");
@@ -77,10 +88,19 @@ function NewVisitPageContent() {
     async function load() {
       setPatientLoading(true);
       try {
-        const [p, streamData] = await Promise.all([fetchPatientById(patientId), fetchCaseStreams()]);
+        const [p, streamData, doctorData, assistantData] = await Promise.all([
+          fetchPatientById(patientId),
+          fetchCaseStreams(),
+          fetchDoctors(),
+          fetchAssistants(),
+        ]);
         if (!isMounted) return;
         setPatient(p);
         setStreams(streamData);
+        setDoctors(doctorData);
+        setAssistants(assistantData);
+        if (doctorData.length > 0) setDoctorId(doctorData[0].id);
+        if (assistantData.length > 0) setAssistantId(assistantData[0].id);
         // Each visit chooses its own source; do not inherit the patient's last stream.
         setSourceStreamId("");
       } finally {
@@ -114,8 +134,8 @@ function NewVisitPageContent() {
   const splitBasis = Math.max(0, clampedPaid - clampedCaseCost);
   const selectedStream = streams.find((s) => s.id === sourceStreamId);
   const referralPercent = selectedStream?.referralPercent ?? 0;
-  const doctorShareEGP = Math.floor((splitBasis * 35) / 100);
-  const assistantShareEGP = Math.floor((splitBasis * 15) / 100);
+  const doctorShareEGP = Math.floor((splitBasis * 20) / 100);
+  const assistantShareEGP = Math.floor((splitBasis * 10) / 100);
   const referralShareEGP = Math.floor((splitBasis * referralPercent) / 100);
   const orgShareEGP = splitBasis - doctorShareEGP - assistantShareEGP - referralShareEGP;
   const streamLabel = (stream: CaseStream) =>
@@ -192,6 +212,8 @@ function NewVisitPageContent() {
         // Empty string => Dentist on Call / fully ours for this visit.
         sourceStreamId: sourceStreamId || undefined,
         appointmentId: appointmentId || undefined,
+        doctorId: doctorId || undefined,
+        assistantId: assistantId || undefined,
       });
       if (returnTo === "calendar") {
         router.push(`/${locale}/calendar`);
@@ -359,6 +381,41 @@ function NewVisitPageContent() {
                     <span className="text-lg font-mono font-bold text-gold">{referralPercent}%</span>
                   </div>
                 ) : null}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4 pt-4 border-t glass-divider/60">
+                <div>
+                  <label className="block text-[11px] font-semibold text-secondary mb-1">
+                    {locale === "ar" ? "الطبيب المعالج" : "Attending Doctor"}
+                  </label>
+                  <select
+                    value={doctorId}
+                    onChange={(e) => setDoctorId(e.target.value)}
+                    className="w-full glass-input rounded-lg px-3 py-2 text-xs text-primary"
+                  >
+                    {doctors.map((doc) => (
+                      <option key={doc.id} value={doc.id}>
+                        {doc.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-secondary mb-1">
+                    {locale === "ar" ? "المساعد" : "Assistant"}
+                  </label>
+                  <select
+                    value={assistantId}
+                    onChange={(e) => setAssistantId(e.target.value)}
+                    className="w-full glass-input rounded-lg px-3 py-2 text-xs text-primary"
+                  >
+                    <option value="">{locale === "ar" ? "— بدون مساعد —" : "— None —"}</option>
+                    {assistants.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
             </PageSection>
             </div>
@@ -686,15 +743,14 @@ function NewVisitPageContent() {
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
                           <div>
                             <span className="text-muted block">
-                              {dict.patientProfile.shareDoctor}{" "}
-                              {locale === "ar" ? "(تقديري · متدرج)" : "(est. · tiered)"}
+                              {dict.patientProfile.shareDoctor} 20%
                             </span>
                             <span className="font-mono font-semibold text-primary">
                               {doctorShareEGP.toLocaleString()} {dict.patientProfile.currency}
                             </span>
                           </div>
                           <div>
-                            <span className="text-muted block">{dict.patientProfile.shareAssistant} 15%</span>
+                            <span className="text-muted block">{dict.patientProfile.shareAssistant} 10%</span>
                             <span className="font-mono font-semibold text-primary">
                               {assistantShareEGP.toLocaleString()} {dict.patientProfile.currency}
                             </span>

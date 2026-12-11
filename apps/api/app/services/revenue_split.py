@@ -1,19 +1,15 @@
 """Case revenue share: doctor / assistant / referrer / Dentist on Call.
 
-Doctor share (from 2026-11-11): progressive tiers on the doctor's monthly net
-case basis (paid − case costs). Clinic months run Africa/Cairo and start on the
-11th (e.g. 11 Nov → 10 Dec, then 11 Dec → 10 Jan):
-
-  0 – 50,000   → 35%
-  50,001 – 150,000 → 20%
-  150,001 – 225,000 → 10%
-  above 225,000 → 5%
-
-Visits before the policy date keep the legacy fixed 35% doctor share.
+Doctor & assistant share regimes (evaluated by payment collection date in Africa/Cairo):
+- Before 2026-11-11: legacy fixed 35% doctor / 15% assistant.
+- 2026-11-11 to 2026-12-10: progressive doctor tiers on monthly net (clinic month starts on the 11th)
+  with 15% assistant:
+    0 – 50,000 → 35%, 50,001 – 150,000 → 20%, 150,001 – 225,000 → 10%, above 225,000 → 5%.
+- From 2026-12-11 onward: flat 20% doctor / 10% assistant for any number of cases or revenue.
 
 Money counts in the clinic month it was *collected*. A balance paid on an older case
 (e.g. 10,000 EGP settled weeks later) is its own payment line dated when it was paid, so it
-is progressive-tiered in the payment month and never re-prices the month the case happened
+uses the policy active on the payment date and never re-prices the month the case happened
 in (whose doctor shares were already settled).
 """
 
@@ -35,10 +31,12 @@ from app.models.operations import CaseStream, FinancialTransaction
 from app.models.patients import Patient, Visit
 
 DOCTOR_SHARE_PERCENT = 35  # legacy fixed rate / first progressive band
-ASSISTANT_SHARE_PERCENT = 15
+ASSISTANT_SHARE_PERCENT = 15  # legacy rate before 2026-12-11
+FLAT_DOCTOR_SHARE_PERCENT = 20  # flat rate from 2026-12-11 onward
+FLAT_ASSISTANT_SHARE_PERCENT = 10  # flat rate from 2026-12-11 onward
 MAX_REFERRAL_PERCENT = 100 - DOCTOR_SHARE_PERCENT - ASSISTANT_SHARE_PERCENT  # 50
 
-# Progressive doctor commission (marginal brackets on monthly net basis EGP).
+# Progressive doctor commission (marginal brackets on monthly net basis EGP, 2026-11-11..2026-12-10).
 DOCTOR_SHARE_BRACKETS: tuple[tuple[int | None, int], ...] = (
     (50_000, 35),
     (150_000, 20),
@@ -47,6 +45,7 @@ DOCTOR_SHARE_BRACKETS: tuple[tuple[int | None, int], ...] = (
 )
 
 POLICY_START_DATE = date(2026, 11, 11)
+FLAT_RATE_POLICY_DATE = date(2026, 12, 11)
 CLINIC_TZ = ZoneInfo("Africa/Cairo")
 # Operations / commission month starts on this day each calendar month.
 CLINIC_MONTH_START_DAY = 11
@@ -118,10 +117,14 @@ def resolve_referral_percent(session: Session, patient: Patient) -> int:
     return resolve_referral_percent_for_stream(session, patient.source_stream_id)
 
 
-def build_share_percents(referral_percent: int, doctor_percent: int = DOCTOR_SHARE_PERCENT) -> dict[str, int]:
+def build_share_percents(
+    referral_percent: int,
+    doctor_percent: int = FLAT_DOCTOR_SHARE_PERCENT,
+    assistant_percent: int = FLAT_ASSISTANT_SHARE_PERCENT,
+) -> dict[str, int]:
     referral = clamp_referral_percent(referral_percent)
     doctor = max(0, min(100, int(doctor_percent)))
-    assistant = ASSISTANT_SHARE_PERCENT
+    assistant = max(0, min(100, int(assistant_percent)))
     # Keep assistant + referral intact; org absorbs doctor-rate changes.
     max_doctor = max(0, 100 - assistant - referral)
     doctor = min(doctor, max_doctor)
@@ -245,29 +248,35 @@ def compute_share_amounts_by_visit(
         for visit in rows:
             basis = split_basis_egp(visit.paid_egp, visit.case_cost_egp)
             local = visit_local_date(visit.occurred_at)
-            if local < POLICY_START_DATE:
+            if local >= FLAT_RATE_POLICY_DATE:
+                doctor_egp = basis * FLAT_DOCTOR_SHARE_PERCENT // 100
+                band = FLAT_DOCTOR_SHARE_PERCENT
+                assistant_percent = FLAT_ASSISTANT_SHARE_PERCENT
+            elif local < POLICY_START_DATE:
                 doctor_egp = basis * DOCTOR_SHARE_PERCENT // 100
                 band = DOCTOR_SHARE_PERCENT
+                assistant_percent = visit.assistant_percent
             else:
                 doctor_egp = progressive_doctor_egp(basis, progressive_prior)
                 band = doctor_band_percent_at(progressive_prior)
                 progressive_prior += basis
+                assistant_percent = visit.assistant_percent
             amounts = allocate_with_doctor_egp(
                 basis,
                 doctor_egp=doctor_egp,
-                assistant_percent=visit.assistant_percent,
+                assistant_percent=assistant_percent,
                 referral_percent=visit.referral_percent,
             )
             doctor_percent = effective_doctor_percent(amounts["doctor"], basis, fallback=band)
             org_percent = max(
                 0,
-                100 - doctor_percent - visit.assistant_percent - visit.referral_percent,
+                100 - doctor_percent - assistant_percent - visit.referral_percent,
             )
             out[visit.id] = {
                 **amounts,
                 "basis": basis,
                 "doctor_percent": doctor_percent,
-                "assistant_percent": visit.assistant_percent,
+                "assistant_percent": assistant_percent,
                 "referral_percent": visit.referral_percent,
                 "org_percent": org_percent,
             }
@@ -629,12 +638,24 @@ def persist_doctor_month_shares(session: Session, doctor_id: UUID, around: datet
             continue
         share = aggregate_line_shares(parts)
         visit.doctor_share_percent = share["doctor_percent"]
+        visit.assistant_share_percent = share["assistant_percent"]
         visit.org_share_percent = share["org_percent"]
 
 
 def visit_share_snapshot(session: Session, source_stream_id: UUID | None = None) -> dict[str, int]:
-    """Initial share % snapshot (doctor starts at first-band 35%; recalc may adjust)."""
-    return build_share_percents(resolve_referral_percent_for_stream(session, source_stream_id))
+    """Initial share % snapshot (flat 20% doctor / 10% assistant from 2026-12-11)."""
+    referral = resolve_referral_percent_for_stream(session, source_stream_id)
+    if clinic_today() >= FLAT_RATE_POLICY_DATE:
+        return build_share_percents(
+            referral,
+            doctor_percent=FLAT_DOCTOR_SHARE_PERCENT,
+            assistant_percent=FLAT_ASSISTANT_SHARE_PERCENT,
+        )
+    return build_share_percents(
+        referral,
+        doctor_percent=DOCTOR_SHARE_PERCENT,
+        assistant_percent=ASSISTANT_SHARE_PERCENT,
+    )
 
 
 def serialize_revenue_share(

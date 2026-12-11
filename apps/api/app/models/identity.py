@@ -48,7 +48,8 @@ class DoctorProfile(UUIDPrimaryKeyMixin, OrganizationScopedMixin, TimestampMixin
         UniqueConstraint("organization_id", "doctor_code", name="uq_doctor_profiles_organization_code"),
     )
 
-    user_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"))
+    user_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"))
+    display_name: Mapped[str | None] = mapped_column(String(160))
     doctor_code: Mapped[str] = mapped_column(String(32), nullable=False)
     phone: Mapped[str | None] = mapped_column(String(32))
     specialization: Mapped[str | None] = mapped_column(String(160))
@@ -57,10 +58,18 @@ class DoctorProfile(UUIDPrimaryKeyMixin, OrganizationScopedMixin, TimestampMixin
         Enum(DoctorStatus, name="doctor_status"), nullable=False, default=DoctorStatus.ACTIVE
     )
 
-    user: Mapped[User] = relationship(back_populates="doctor_profile")
+    user: Mapped[User | None] = relationship(back_populates="doctor_profile")
     visits: Mapped[list["Visit"]] = relationship(back_populates="doctor")
     appointments: Mapped[list["Appointment"]] = relationship(back_populates="doctor")
     care_assignments: Mapped[list["PatientCareAssignment"]] = relationship(back_populates="doctor")
+
+
+class AssistantProfile(UUIDPrimaryKeyMixin, OrganizationScopedMixin, TimestampMixin, Base):
+    __tablename__ = "assistant_profiles"
+
+    display_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    phone: Mapped[str | None] = mapped_column(String(32))
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
 
 class RefreshSession(UUIDPrimaryKeyMixin, OrganizationScopedMixin, TimestampMixin, Base):

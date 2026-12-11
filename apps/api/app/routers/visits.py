@@ -24,7 +24,7 @@ from app.models.enums import (
     UserRole,
     VisitStatus,
 )
-from app.models.identity import DoctorProfile, User
+from app.models.identity import AssistantProfile, DoctorProfile, User
 from app.models.operations import CaseStream, FinancialCategory, FinancialTransaction
 from app.models.patients import Patient, Visit, VisitProcedure
 from app.models.scheduling import Appointment, AppointmentStatusEvent
@@ -59,6 +59,8 @@ class VisitCreateRequest(BaseModel):
     case_cost_note: str | None = None
     source_stream_id: UUID | None = None
     appointment_id: UUID | None = None
+    doctor_id: UUID | None = None
+    assistant_id: UUID | None = None
 
 
 class VisitPaymentRequest(BaseModel):
@@ -77,6 +79,8 @@ class VisitUpdateRequest(BaseModel):
     case_cost_note: str | None = None
     paid_egp: int | None = Field(default=None, ge=0)
     source_stream_id: UUID | None = None
+    doctor_id: UUID | None = None
+    assistant_id: UUID | None = None
 
 
 def _egp(minor: int | None) -> int:
@@ -98,8 +102,19 @@ def _resolve_patient(session: DatabaseSession, organization_id: UUID, patient_id
 
 def _doctor_name(session: DatabaseSession, doctor_id: UUID) -> str:
     doc = session.get(DoctorProfile, doctor_id)
-    doc_user = session.get(User, doc.user_id) if doc else None
+    if doc is None:
+        return "—"
+    if doc.display_name:
+        return doc.display_name
+    doc_user = session.get(User, doc.user_id) if doc.user_id else None
     return doc_user.display_name if doc_user else "—"
+
+
+def _assistant_name(session: DatabaseSession, assistant_id: UUID | None) -> str | None:
+    if assistant_id is None:
+        return None
+    assistant = session.get(AssistantProfile, assistant_id)
+    return assistant.display_name if assistant else None
 
 
 def _revenue_category(session: DatabaseSession, organization_id: UUID) -> FinancialCategory | None:
@@ -142,7 +157,10 @@ def _serialize_visit(
         "id": str(visit.id),
         "patientId": patient.patient_code,
         "patientName": patient.full_name,
+        "doctorId": str(visit.doctor_id),
         "doctorName": _doctor_name(session, visit.doctor_id),
+        "assistantId": str(visit.assistant_id) if visit.assistant_id else None,
+        "assistantName": _assistant_name(session, visit.assistant_id),
         "date": visit.occurred_at.strftime("%Y-%m-%d"),
         "time": visit.occurred_at.strftime("%I:%M %p"),
         "chiefComplaint": visit.chief_complaint or "—",
@@ -384,15 +402,38 @@ def create_visit(
                 detail="Cannot start a visit from a cancelled or no-show appointment.",
             )
 
-    # Prefer the appointment's doctor so calendar → visit keeps attribution.
+    # Explicit doctor selection on the visit takes precedence, then appointment's doctor, then logged-in doctor.
     doc_profile: DoctorProfile | None = None
-    if linked_appointment is not None and linked_appointment.doctor_id is not None:
+    if payload.doctor_id is not None:
+        chosen_doctor = session.get(DoctorProfile, payload.doctor_id)
+        if chosen_doctor is None or chosen_doctor.organization_id != current_user.organization_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid doctor selected for this visit.",
+            )
+        doc_profile = chosen_doctor
+
+    if doc_profile is None and linked_appointment is not None and linked_appointment.doctor_id is not None:
         appointment_doctor = session.get(DoctorProfile, linked_appointment.doctor_id)
         if (
             appointment_doctor is not None
             and appointment_doctor.organization_id == current_user.organization_id
         ):
             doc_profile = appointment_doctor
+
+    assistant_id: UUID | None = None
+    if payload.assistant_id is not None:
+        chosen_assistant = session.get(AssistantProfile, payload.assistant_id)
+        if (
+            chosen_assistant is None
+            or chosen_assistant.organization_id != current_user.organization_id
+            or not chosen_assistant.is_active
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid or inactive assistant selected for this visit.",
+            )
+        assistant_id = chosen_assistant.id
 
     if doc_profile is None and current_user.role == UserRole.DOCTOR:
         own_id = current_doctor_profile_id(session, current_user=current_user)
@@ -451,6 +492,7 @@ def create_visit(
         organization_id=current_user.organization_id,
         patient_id=patient.id,
         doctor_id=doc_profile.id,
+        assistant_id=assistant_id,
         appointment_id=linked_appointment.id if linked_appointment else None,
         occurred_at=occurred_at,
         chief_complaint=payload.chief_complaint,

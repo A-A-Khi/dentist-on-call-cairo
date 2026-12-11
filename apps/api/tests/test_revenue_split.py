@@ -203,8 +203,45 @@ def test_balance_paid_later_counts_in_payment_month_not_visit_month() -> None:
     after = _line_amounts([amr_lines[0], other_nov, amr_lines[1]])
     assert after[other_nov.id] == before[other_nov.id]
     assert after[amr_lines[0].id] == before[amr_lines[0].id]
-    # The 10k balance is tiered from zero in December's month, at the first-band 35%.
-    assert after[amr_lines[1].id]["doctor"] == 3_500
+    # The 10k balance collected on 15 Dec uses the flat 20% doctor / 10% assistant rule.
+    assert after[amr_lines[1].id]["doctor"] == 2_000
+    assert after[amr_lines[1].id]["assistant"] == 1_000
+
+
+def test_flat_rate_from_2026_12_11_onward() -> None:
+    """From 2026-12-11 onward, doctor takes flat 20% and assistant takes 10% regardless of volume."""
+    cairo = ZoneInfo("Africa/Cairo")
+    doctor_id = uuid4()
+    visits = [
+        VisitShareInput(
+            id=uuid4(),
+            doctor_id=doctor_id,
+            occurred_at=datetime(2026, 12, 11, 10, 0, tzinfo=cairo),
+            paid_egp=100_000,
+            case_cost_egp=0,
+            assistant_percent=15,
+            referral_percent=0,
+        ),
+        VisitShareInput(
+            id=uuid4(),
+            doctor_id=doctor_id,
+            occurred_at=datetime(2026, 12, 15, 10, 0, tzinfo=cairo),
+            paid_egp=200_000,
+            case_cost_egp=0,
+            assistant_percent=15,
+            referral_percent=10,
+        ),
+    ]
+    amounts = compute_share_amounts_by_visit(visits)
+    assert amounts[visits[0].id]["doctor"] == 20_000
+    assert amounts[visits[0].id]["assistant"] == 10_000
+    assert amounts[visits[0].id]["doctor_percent"] == 20
+    assert amounts[visits[0].id]["assistant_percent"] == 10
+    assert amounts[visits[0].id]["org_percent"] == 70
+    assert amounts[visits[1].id]["doctor"] == 40_000
+    assert amounts[visits[1].id]["assistant"] == 20_000
+    assert amounts[visits[1].id]["referral"] == 20_000
+    assert amounts[visits[1].id]["org"] == 120_000
 
 
 def test_balance_paid_later_in_same_month_ranks_after_cases_already_collected() -> None:

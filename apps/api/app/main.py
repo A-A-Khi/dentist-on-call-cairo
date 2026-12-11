@@ -8,6 +8,7 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 from app.core.config import get_settings
 from app.routers.admin import router as admin_router
 from app.routers.appointments import router as appointments_router
+from app.routers.assistants import router as assistants_router
 from app.routers.audit import router as audit_router
 from app.routers.auth import router as auth_router
 from app.routers.case_streams import router as case_streams_router
@@ -84,6 +85,66 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
                     ALTER TABLE visits
                       ADD COLUMN IF NOT EXISTS external_source varchar(64),
                       ADD COLUMN IF NOT EXISTS external_ref varchar(128)
+                    """
+                )
+            )
+            conn.execute(
+                text(
+                    """
+                    ALTER TABLE doctor_profiles
+                      ALTER COLUMN user_id DROP NOT NULL,
+                      ADD COLUMN IF NOT EXISTS display_name varchar(160)
+                    """
+                )
+            )
+            conn.execute(
+                text(
+                    """
+                    CREATE TABLE IF NOT EXISTS assistant_profiles (
+                      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+                      organization_id uuid NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT,
+                      display_name varchar(160) NOT NULL,
+                      phone varchar(32),
+                      is_active boolean NOT NULL DEFAULT true,
+                      created_at timestamptz NOT NULL DEFAULT now(),
+                      updated_at timestamptz NOT NULL DEFAULT now()
+                    )
+                    """
+                )
+            )
+            conn.execute(
+                text(
+                    """
+                    ALTER TABLE visits
+                      ADD COLUMN IF NOT EXISTS assistant_id uuid REFERENCES assistant_profiles(id) ON DELETE RESTRICT
+                    """
+                )
+            )
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO doctor_profiles (id, organization_id, user_id, display_name, doctor_code, specialization, status, created_at, updated_at)
+                    SELECT gen_random_uuid(), o.id, NULL, 'Dr. Mohamed Omar', 'DOC-M-OMAR', 'General Dentistry', 'ACTIVE', now(), now()
+                    FROM organizations o
+                    WHERE NOT EXISTS (
+                      SELECT 1 FROM doctor_profiles d
+                      WHERE d.organization_id = o.id
+                        AND lower(coalesce(d.display_name, '')) = 'dr. mohamed omar'
+                    )
+                    """
+                )
+            )
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO assistant_profiles (id, organization_id, display_name, is_active, created_at, updated_at)
+                    SELECT gen_random_uuid(), o.id, 'Dr. Baraa', true, now(), now()
+                    FROM organizations o
+                    WHERE NOT EXISTS (
+                      SELECT 1 FROM assistant_profiles a
+                      WHERE a.organization_id = o.id
+                        AND lower(a.display_name) = 'dr. baraa'
+                    )
                     """
                 )
             )
@@ -364,6 +425,7 @@ app.include_router(admin_router, prefix="/api/v1")
 app.include_router(patients_router, prefix="/api/v1")
 app.include_router(visits_router, prefix="/api/v1")
 app.include_router(appointments_router, prefix="/api/v1")
+app.include_router(assistants_router, prefix="/api/v1")
 app.include_router(financials_router, prefix="/api/v1")
 app.include_router(case_streams_router, prefix="/api/v1")
 app.include_router(reports_router, prefix="/api/v1")

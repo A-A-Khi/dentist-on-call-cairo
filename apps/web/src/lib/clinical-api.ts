@@ -462,6 +462,8 @@ export interface CreateVisitInput {
   caseCostNote?: string;
   sourceStreamId?: string;
   appointmentId?: string;
+  doctorId?: string;
+  assistantId?: string;
 }
 
 function visitPaymentFields(procedures: { costEGP: number }[], paidEGP?: number) {
@@ -501,6 +503,8 @@ export async function recordClinicalVisit(input: CreateVisitInput): Promise<{ id
           case_cost_note: caseCostNote || null,
           source_stream_id: input.sourceStreamId || null,
           appointment_id: input.appointmentId || null,
+          doctor_id: input.doctorId || null,
+          assistant_id: input.assistantId || null,
         }),
       }
     );
@@ -1325,6 +1329,13 @@ export async function updateCaseStream(
 // DOCTORS API
 // -----------------------------
 
+export interface Assistant {
+  id: string;
+  name: string;
+  phone: string;
+  isActive: boolean;
+}
+
 export async function fetchDoctors(): Promise<Doctor[]> {
   try {
     const data = await apiClient<Doctor[]>("/doctors");
@@ -1335,6 +1346,46 @@ export async function fetchDoctors(): Promise<Doctor[]> {
     // Fallback
   }
   return [];
+}
+
+export async function createDoctor(input: {
+  displayName: string;
+  specialization?: string;
+  phone?: string;
+}): Promise<Doctor> {
+  return apiClient<Doctor>("/doctors", {
+    method: "POST",
+    body: JSON.stringify({
+      display_name: input.displayName,
+      specialization: input.specialization || null,
+      phone: input.phone || null,
+    }),
+  });
+}
+
+export async function fetchAssistants(): Promise<Assistant[]> {
+  try {
+    const data = await apiClient<Assistant[]>("/assistants");
+    if (Array.isArray(data)) {
+      return data;
+    }
+  } catch {
+    // Fallback
+  }
+  return [];
+}
+
+export async function createAssistant(input: {
+  displayName: string;
+  phone?: string;
+}): Promise<Assistant> {
+  return apiClient<Assistant>("/assistants", {
+    method: "POST",
+    body: JSON.stringify({
+      display_name: input.displayName,
+      phone: input.phone || null,
+    }),
+  });
 }
 
 // -----------------------------

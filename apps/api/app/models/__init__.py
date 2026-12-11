@@ -2,6 +2,7 @@
 
 from app.models.audit import AuditLog
 from app.models.identity import (
+    AssistantProfile,
     AuthLoginAttempt,
     DoctorProfile,
     Organization,
@@ -36,6 +37,7 @@ from app.models.settings import SystemSetting
 __all__ = [
     "Appointment",
     "AppointmentStatusEvent",
+    "AssistantProfile",
     "Attachment",
     "AttachmentAccessEvent",
     "AuthLoginAttempt",

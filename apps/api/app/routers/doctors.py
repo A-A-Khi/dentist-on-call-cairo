@@ -1,15 +1,23 @@
 from datetime import UTC, datetime
 from typing import Any
+from uuid import uuid4
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, status
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
-from app.auth.dependencies import CurrentUser, DatabaseSession, current_doctor_profile_id
-from app.models.enums import UserRole, VisitStatus
+from app.auth.dependencies import CurrentUser, DatabaseSession
+from app.models.enums import DoctorStatus, UserRole, VisitStatus
 from app.models.identity import DoctorProfile, User
 from app.models.patients import PatientCareAssignment, Visit
 
 router = APIRouter(prefix="/doctors", tags=["doctors"])
+
+
+class DoctorCreateRequest(BaseModel):
+    display_name: str = Field(..., min_length=2, max_length=160)
+    specialization: str | None = Field(default=None, max_length=160)
+    phone: str | None = Field(default=None, max_length=32)
 
 
 @router.get("")
@@ -23,13 +31,6 @@ def list_doctors(
         .where(DoctorProfile.organization_id == current_user.organization_id)
         .order_by(DoctorProfile.created_at.asc())
     )
-
-    # Doctors only see their own profile — no org-wide roster or business metrics.
-    if current_user.role != UserRole.ADMIN:
-        own_id = current_doctor_profile_id(session, current_user=current_user)
-        if own_id is None:
-            return []
-        query = query.where(DoctorProfile.id == own_id)
 
     rows = session.execute(query).all()
     include_metrics = current_user.role == UserRole.ADMIN
@@ -61,11 +62,11 @@ def list_doctors(
         visit_counts = {doctor_id: int(count) for doctor_id, count in visit_rows}
 
     result: list[dict[str, Any]] = []
-    for d, display_name in rows:
+    for d, user_display_name in rows:
         row: dict[str, Any] = {
             "id": str(d.id),
             "code": d.doctor_code,
-            "name": display_name or "Specialist",
+            "name": d.display_name or user_display_name or "Specialist",
             "specialization": d.specialization or "General Dentistry",
             "phone": d.phone or "—",
             "status": d.status.value,
@@ -79,3 +80,37 @@ def list_doctors(
         result.append(row)
 
     return result
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+def create_doctor(
+    payload: DoctorCreateRequest,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+) -> dict[str, Any]:
+    name = payload.display_name.strip()
+    if not name:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Doctor name is required")
+    code = f"DOC-{uuid4().hex[:6].upper()}"
+    doc = DoctorProfile(
+        organization_id=current_user.organization_id,
+        user_id=None,
+        display_name=name,
+        doctor_code=code,
+        specialization=(payload.specialization or "").strip() or "General Dentistry",
+        phone=(payload.phone or "").strip() or None,
+        status=DoctorStatus.ACTIVE,
+    )
+    session.add(doc)
+    session.commit()
+    session.refresh(doc)
+    return {
+        "id": str(doc.id),
+        "code": doc.doctor_code,
+        "name": doc.display_name or "Specialist",
+        "specialization": doc.specialization or "General Dentistry",
+        "phone": doc.phone or "—",
+        "status": doc.status.value,
+        "activePatients": 0,
+        "completedVisitsThisMonth": 0,
+    }

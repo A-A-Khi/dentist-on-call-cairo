@@ -12,7 +12,7 @@ from sqlalchemy import func, select
 
 from app.auth.dependencies import CurrentUser, DatabaseSession, require_roles
 from app.models.enums import UserRole, VisitStatus
-from app.models.identity import DoctorProfile, User
+from app.models.identity import AssistantProfile, DoctorProfile, User
 from app.models.operations import CaseStream
 from app.models.patients import Patient, Visit, VisitProcedure
 from app.services.revenue_split import (
@@ -119,13 +119,18 @@ def reports_analytics(
     ).all()
     doctor_options: list[dict[str, Any]] = []
     for doc in doctors:
-        user = session.get(User, doc.user_id)
+        user = session.get(User, doc.user_id) if doc.user_id else None
         doctor_options.append(
             {
                 "id": str(doc.id),
-                "name": user.display_name if user else "Doctor",
+                "name": doc.display_name or (user.display_name if user else "Doctor"),
             }
         )
+
+    assistants = session.scalars(
+        select(AssistantProfile).where(AssistantProfile.organization_id == org_id)
+    ).all()
+    assistant_names = {str(a.id): a.display_name for a in assistants}
 
     visit_query = (
         select(Visit, Patient)
@@ -294,6 +299,8 @@ def reports_analytics(
                 "collectedOn": collected_on,
                 "isBalancePayment": vid not in in_rows,
                 "patientName": patient.full_name,
+                "doctorName": doctor_names.get(str(visit.doctor_id), "Doctor"),
+                "assistantName": assistant_names.get(str(visit.assistant_id)) if visit.assistant_id else None,
                 "paidEGP": paid,
                 "caseCostEGP": case_cost,
                 "caseCostNote": visit.case_cost_note,

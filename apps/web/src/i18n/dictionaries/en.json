@@ -278,7 +278,7 @@
     "fullyPaid": "Fully paid",
     "partialPayment": "Partial payment — debt will stay on the patient chart",
     "caseCosts": "Case costs (lab, materials…)",
-    "caseCostsHint": "Deducted before doctor (tiered on clinic-month net from the 11th) / assistant / referrer percentages.",
+    "caseCostsHint": "Deducted before doctor (20% flat from 11 Dec 2026) / assistant (10%) / referrer percentages.",
     "caseCostsNote": "Cost note",
     "caseCostsNotePlaceholder": "e.g. Laboratory",
     "splitBasis": "Amount after costs",
@@ -291,7 +291,7 @@
     "patientLastSource": "Patient registration source",
     "noStreams": "No external case streams yet — add them in Settings. You can still save as Dentist on Call.",
     "saveError": "Could not save the visit. Check your connection and try again.",
-    "splitPreview": "Estimated split after case costs (final doctor share is tiered by clinic-month net from the 11th)"
+    "splitPreview": "Split after case costs (20% doctor · 10% assistant from 11 Dec 2026)"
   },
   "visitEdit": {
     "title": "Edit Clinical Visit",
@@ -370,7 +370,7 @@
       "assistantShare": "Assistant 15%",
       "referralShare": "Referrer Share"
     },
-    "splitHelp": "Net clinic profit = clinic share after case costs, tiered doctor share on monthly net cases (35% to 50k, then 20% to 150k, then 10% to 225k, then 5%), assistant 15%, and referrer % − expenses. Clinic month starts on the 11th (from 11 Nov 2026).",
+    "splitHelp": "Net clinic profit = clinic share after case costs, doctor 20% flat (from 11 Dec 2026; earlier months keep their historical rate), assistant 10% (15% before 11 Dec), and referrer % − expenses.",
     "transactionRegister": "Clinical Transactions Register",
     "postTransaction": "Post Transaction",
     "editTransaction": "Edit entry",

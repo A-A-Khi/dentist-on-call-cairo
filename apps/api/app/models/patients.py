@@ -142,6 +142,9 @@ class Visit(UUIDPrimaryKeyMixin, OrganizationScopedMixin, TimestampMixin, Base):
 
     patient_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), ForeignKey("patients.id", ondelete="RESTRICT"))
     doctor_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), ForeignKey("doctor_profiles.id", ondelete="RESTRICT"))
+    assistant_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("assistant_profiles.id", ondelete="RESTRICT")
+    )
     appointment_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True), ForeignKey("appointments.id", ondelete="RESTRICT"))
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     # Idempotent sync from call-center / doctor app (nullable until used)
