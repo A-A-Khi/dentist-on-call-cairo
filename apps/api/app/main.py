@@ -151,6 +151,56 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
             conn.execute(
                 text(
                     """
+                    CREATE TABLE IF NOT EXISTS _startup_migrations (
+                      name varchar(128) PRIMARY KEY,
+                      applied_at timestamptz NOT NULL DEFAULT now()
+                    )
+                    """
+                )
+            )
+            if conn.execute(
+                text(
+                    """
+                    INSERT INTO _startup_migrations (name)
+                    VALUES ('20261211_0013_appointment_times_cairo')
+                    ON CONFLICT (name) DO NOTHING
+                    RETURNING name
+                    """
+                )
+            ).first():
+                conn.execute(
+                    text(
+                        """
+                        UPDATE appointments
+                           SET starts_at = (starts_at AT TIME ZONE 'UTC') AT TIME ZONE 'Africa/Cairo',
+                               ends_at = (ends_at AT TIME ZONE 'UTC') AT TIME ZONE 'Africa/Cairo'
+                        """
+                    )
+                )
+            if conn.execute(
+                text(
+                    """
+                    INSERT INTO _startup_migrations (name)
+                    VALUES ('20261211_0014_visit_date_from_booking')
+                    ON CONFLICT (name) DO NOTHING
+                    RETURNING name
+                    """
+                )
+            ).first():
+                conn.execute(
+                    text(
+                        """
+                        UPDATE visits v
+                           SET occurred_at = a.starts_at
+                          FROM appointments a
+                         WHERE v.appointment_id = a.id
+                           AND v.occurred_at <> a.starts_at
+                        """
+                    )
+                )
+            conn.execute(
+                text(
+                    """
                     CREATE UNIQUE INDEX IF NOT EXISTS uq_visits_organization_external
                       ON visits (organization_id, external_source, external_ref)
                       WHERE external_ref IS NOT NULL
