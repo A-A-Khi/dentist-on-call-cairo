@@ -684,6 +684,32 @@ def update_visit(
             detail="Only administrators can amend completed visits.",
         )
 
+    old_doctor_id = visit.doctor_id
+    if "doctor_id" in payload.model_fields_set and payload.doctor_id is not None:
+        chosen_doctor = session.get(DoctorProfile, payload.doctor_id)
+        if chosen_doctor is None or chosen_doctor.organization_id != current_user.organization_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid doctor selected for this visit.",
+            )
+        visit.doctor_id = chosen_doctor.id
+
+    if "assistant_id" in payload.model_fields_set:
+        if payload.assistant_id is None:
+            visit.assistant_id = None
+        else:
+            chosen_assistant = session.get(AssistantProfile, payload.assistant_id)
+            if (
+                chosen_assistant is None
+                or chosen_assistant.organization_id != current_user.organization_id
+                or not chosen_assistant.is_active
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Invalid or inactive assistant selected for this visit.",
+                )
+            visit.assistant_id = chosen_assistant.id
+
     if "chief_complaint" in payload.model_fields_set:
         visit.chief_complaint = payload.chief_complaint
     if "clinical_findings" in payload.model_fields_set:
@@ -801,6 +827,8 @@ def update_visit(
         visit.status = VisitStatus.AMENDED
 
     _persist_visit_share_snapshots(session, visit)
+    if old_doctor_id != visit.doctor_id:
+        persist_doctor_month_shares(session, old_doctor_id, visit.occurred_at)
 
     session.add(
         AuditLog(

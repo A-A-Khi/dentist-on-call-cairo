@@ -773,6 +773,8 @@ export interface UpdateVisitInput {
   caseCostNote?: string | null;
   paidEGP?: number;
   sourceStreamId?: string | null;
+  doctorId?: string;
+  assistantId?: string | null;
 }
 
 export async function updateClinicalVisit(visitId: string, input: UpdateVisitInput): Promise<Visit> {
@@ -795,6 +797,8 @@ export async function updateClinicalVisit(visitId: string, input: UpdateVisitInp
         case_cost_note: input.caseCostNote,
         paid_egp: input.paidEGP,
         source_stream_id: input.sourceStreamId,
+        ...(input.doctorId !== undefined ? { doctor_id: input.doctorId } : {}),
+        ...(input.assistantId !== undefined ? { assistant_id: input.assistantId } : {}),
       }),
     });
 

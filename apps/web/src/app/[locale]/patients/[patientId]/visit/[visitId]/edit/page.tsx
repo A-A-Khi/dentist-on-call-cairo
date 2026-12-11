@@ -11,14 +11,17 @@ import { Button, ButtonLink } from "../../../../../../../components/ui/Button";
 import { getDictionarySync } from "../../../../../../../i18n/get-dictionary";
 import {
   deleteClinicalVisit,
+  fetchAssistants,
   fetchCaseStreams,
+  fetchDoctors,
   fetchPatientById,
   fetchVisitById,
   updateClinicalVisit,
+  type Assistant,
 } from "../../../../../../../lib/clinical-api";
 import { PROCEDURE_PRICE_LIST, type PriceListItem } from "../../../../../../../lib/price-list";
 import { getStoredSessionUser } from "../../../../../../../lib/session";
-import type { CaseStream, Patient } from "../../../../../../../lib/clinical-data";
+import type { CaseStream, Doctor, Patient } from "../../../../../../../lib/clinical-data";
 
 interface ProcedureRow {
   id: string;
@@ -53,6 +56,10 @@ export default function EditVisitPage() {
   const [caseCostNote, setCaseCostNote] = useState("");
   const [streams, setStreams] = useState<CaseStream[]>([]);
   const [sourceStreamId, setSourceStreamId] = useState("");
+  const [doctors, setDoctors] = useState<Doctor[]>([]);
+  const [doctorId, setDoctorId] = useState("");
+  const [assistants, setAssistants] = useState<Assistant[]>([]);
+  const [assistantId, setAssistantId] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
 
   const [chiefComplaint, setChiefComplaint] = useState("");
@@ -72,15 +79,22 @@ export default function EditVisitPage() {
     async function load() {
       setIsLoading(true);
       try {
-        const [p, visit, streamData] = await Promise.all([
+        const [p, visit, streamData, doctorData, assistantData] = await Promise.all([
           fetchPatientById(patientId),
           fetchVisitById(visitId),
           fetchCaseStreams(),
+          fetchDoctors(),
+          fetchAssistants(),
         ]);
         if (cancelled) return;
         setPatient(p);
         setStreams(streamData);
+        setDoctors(doctorData);
+        setAssistants(assistantData);
         if (visit) {
+          const visitMeta = visit as { doctorId?: string; assistantId?: string | null };
+          setDoctorId(visitMeta.doctorId || doctorData[0]?.id || "");
+          setAssistantId(visitMeta.assistantId || "");
           setChiefComplaint(cleanText(visit.chiefComplaint));
           setClinicalFindings(cleanText(visit.clinicalFindings));
           setDiagnosis(cleanText(visit.diagnosis));
@@ -174,6 +188,8 @@ export default function EditVisitPage() {
         caseCostNote: caseCostNote.trim() || null,
         paidEGP: paidToSave,
         sourceStreamId: sourceStreamId || null,
+        doctorId: doctorId || undefined,
+        assistantId: assistantId || null,
         status: "Completed",
       });
       router.push(`/${locale}/patients/${patient.code}`);
@@ -303,6 +319,41 @@ export default function EditVisitPage() {
               {dict.visitNew.referrerPercent}: {selectedStream.referralPercent ?? 0}%
             </p>
           ) : null}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4 pt-4 border-t glass-divider/60">
+            <div>
+              <label className="block text-[11px] font-semibold text-secondary mb-1">
+                {isAr ? "الطبيب المعالج" : "Attending Doctor"}
+              </label>
+              <select
+                value={doctorId}
+                onChange={(e) => setDoctorId(e.target.value)}
+                className="w-full glass-input rounded-lg px-3 py-2 text-xs text-primary"
+              >
+                {doctors.map((doc) => (
+                  <option key={doc.id} value={doc.id}>
+                    {doc.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-secondary mb-1">
+                {isAr ? "المساعد" : "Assistant"}
+              </label>
+              <select
+                value={assistantId}
+                onChange={(e) => setAssistantId(e.target.value)}
+                className="w-full glass-input rounded-lg px-3 py-2 text-xs text-primary"
+              >
+                <option value="">{isAr ? "— بدون مساعد —" : "— None —"}</option>
+                {assistants.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
         </PageSection>
         </div>
 
