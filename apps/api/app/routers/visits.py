@@ -25,6 +25,7 @@ from app.models.enums import (
     VisitStatus,
 )
 from app.models.identity import AssistantProfile, DoctorProfile, User
+from app.services.clinic_time import clinic_date_str, clinic_time_str
 from app.models.operations import CaseStream, FinancialCategory, FinancialTransaction
 from app.models.patients import Patient, Visit, VisitProcedure
 from app.models.scheduling import Appointment, AppointmentStatusEvent
@@ -161,8 +162,8 @@ def _serialize_visit(
         "doctorName": _doctor_name(session, visit.doctor_id),
         "assistantId": str(visit.assistant_id) if visit.assistant_id else None,
         "assistantName": _assistant_name(session, visit.assistant_id),
-        "date": visit.occurred_at.strftime("%Y-%m-%d"),
-        "time": visit.occurred_at.strftime("%I:%M %p"),
+        "date": clinic_date_str(visit.occurred_at),
+        "time": clinic_time_str(visit.occurred_at),
         "chiefComplaint": visit.chief_complaint or "—",
         "clinicalFindings": visit.clinical_findings or "—",
         "diagnosis": visit.diagnosis_text or "—",
@@ -485,7 +486,8 @@ def create_visit(
         visit_source_stream_id = stream.id
 
     shares = visit_share_snapshot(session, visit_source_stream_id)
-    occurred_at = datetime.now(UTC)
+    # A visit happens at its booked time; without a booking it is dated when recorded.
+    occurred_at = linked_appointment.starts_at if linked_appointment is not None else datetime.now(UTC)
 
     visit = Visit(
         id=uuid4(),

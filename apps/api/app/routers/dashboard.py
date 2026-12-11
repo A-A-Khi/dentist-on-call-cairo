@@ -27,6 +27,7 @@ from app.models.identity import DoctorProfile, User
 from app.models.operations import FinancialTransaction
 from app.models.patients import Patient
 from app.models.scheduling import Appointment
+from app.services.clinic_time import clinic_date_str, clinic_time_str, last_visit_dates
 from app.services.revenue_split import (
     CLINIC_TZ,
     clinic_month_start,
@@ -75,8 +76,8 @@ def _serialize_appointment_row(
         "patientName": patient_name,
         "patientPhone": patient_phone or "—",
         "doctorName": doctor_name,
-        "date": apt.starts_at.strftime("%Y-%m-%d"),
-        "time": apt.starts_at.strftime("%I:%M %p"),
+        "date": clinic_date_str(apt.starts_at),
+        "time": clinic_time_str(apt.starts_at),
         "durationMinutes": apt.duration_minutes,
         "procedure": apt.reason or "Clinical Consultation",
         "chiefComplaint": apt.notes or apt.reason or "—",
@@ -275,12 +276,13 @@ def dashboard_overview(
             .order_by(Patient.created_at.desc())
             .limit(4)
         ).all()
+        recent_last_visit = last_visit_dates(session, [p.id for p in recent])
         recent_patients = [
             {
                 "id": str(p.id),
                 "code": p.patient_code,
                 "fullName": p.full_name,
-                "lastVisit": p.created_at.strftime("%Y-%m-%d"),
+                "lastVisit": recent_last_visit.get(p.id),
             }
             for p in recent
         ]

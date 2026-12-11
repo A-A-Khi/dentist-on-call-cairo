@@ -33,7 +33,8 @@ import { getStoredSessionUser } from "../../../lib/session";
 import type { Appointment } from "../../../lib/clinical-data";
 
 function toIsoDate(d: Date): string {
-  return d.toISOString().slice(0, 10);
+  // Local calendar date (not UTC) so a Cairo midnight is not reported as the previous day.
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 /** Reservations board: past month through next two months. */

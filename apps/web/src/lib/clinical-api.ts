@@ -396,7 +396,11 @@ export async function deletePatientRecord(
         status: "INACTIVE",
       });
       const apts = await fetchAppointments(undefined, {
-        from: new Date().toISOString().slice(0, 10),
+        from: (() => {
+          // Local (Cairo) date; toISOString would give yesterday between midnight and 2 AM.
+          const now = new Date();
+          return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+        })(),
       });
       await Promise.all(
         apts

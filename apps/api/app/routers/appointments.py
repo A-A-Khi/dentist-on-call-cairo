@@ -22,6 +22,12 @@ from app.models.identity import DoctorProfile, User
 from app.models.patients import Patient
 from app.models.scheduling import Appointment, AppointmentStatusEvent
 from app.services.clinical_purge import purge_appointment
+from app.services.clinic_time import (
+    clinic_date_str,
+    clinic_time_str,
+    clinic_wall_to_utc,
+    to_clinic_time,
+)
 
 router = APIRouter(prefix="/appointments", tags=["appointments"])
 
@@ -55,10 +61,12 @@ class AppointmentUpdateRequest(BaseModel):
 
 
 def _parse_appointment_start(date_str: str, time_str: str) -> datetime:
+    """Staff enter Cairo wall-clock time; store the UTC instant."""
     raw = f"{date_str.strip()} {time_str.strip()}"
     for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%d %I:%M %p", "%Y-%m-%d %I:%M%p"):
         try:
-            return datetime.strptime(raw, fmt).replace(tzinfo=UTC)
+            wall = datetime.strptime(raw, fmt)
+            return clinic_wall_to_utc(wall.date(), wall.time())
         except ValueError:
             continue
     raise HTTPException(
@@ -97,8 +105,8 @@ def _serialize_appointment(session: DatabaseSession, apt: Appointment) -> dict[s
         "patientName": patient.full_name if patient else "Patient",
         "patientPhone": (patient.phone if patient else "—") or "—",
         "doctorName": doctor_name,
-        "date": apt.starts_at.strftime("%Y-%m-%d"),
-        "time": apt.starts_at.strftime("%I:%M %p"),
+        "date": clinic_date_str(apt.starts_at),
+        "time": clinic_time_str(apt.starts_at),
         "durationMinutes": apt.duration_minutes,
         "procedure": apt.reason or "Clinical Consultation",
         "chiefComplaint": apt.notes or apt.reason or "—",
@@ -116,7 +124,7 @@ def _parse_day_bound(value: str | None, *, end_of_day: bool = False) -> datetime
     except ValueError:
         return None
     clock = time.max if end_of_day else time.min
-    return datetime.combine(day, clock, tzinfo=UTC)
+    return clinic_wall_to_utc(day, clock)
 
 
 def _serialize_appointment_joined(
@@ -133,8 +141,8 @@ def _serialize_appointment_joined(
         "patientName": patient_name or "Patient",
         "patientPhone": patient_phone or "—",
         "doctorName": doctor_name or "Dr. Sayed El-Bahy",
-        "date": apt.starts_at.strftime("%Y-%m-%d"),
-        "time": apt.starts_at.strftime("%I:%M %p"),
+        "date": clinic_date_str(apt.starts_at),
+        "time": clinic_time_str(apt.starts_at),
         "durationMinutes": apt.duration_minutes,
         "procedure": apt.reason or "Clinical Consultation",
         "chiefComplaint": apt.notes or apt.reason or "—",
@@ -311,8 +319,8 @@ def update_appointment(
     ensure_doctor_owns_appointment(session, current_user=current_user, appointment=apt)
     ensure_patient_access(session, current_user=current_user, patient_id=apt.patient_id)
 
-    date_str = payload.date or apt.starts_at.strftime("%Y-%m-%d")
-    time_str = payload.time or apt.starts_at.strftime("%H:%M")
+    date_str = payload.date or clinic_date_str(apt.starts_at)
+    time_str = payload.time or to_clinic_time(apt.starts_at).strftime("%H:%M")
     duration = payload.duration_minutes if payload.duration_minutes is not None else apt.duration_minutes
 
     if payload.date is not None or payload.time is not None or payload.duration_minutes is not None:

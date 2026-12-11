@@ -25,6 +25,7 @@ from app.models.patients import (
     Patient,
     PatientCareAssignment,
 )
+from app.services.clinic_time import last_visit_dates
 from app.services.clinical_purge import purge_patient_clinical_and_money
 
 router = APIRouter(prefix="/patients", tags=["patients"])
@@ -144,6 +145,7 @@ def list_patients(
         return []
 
     patient_ids = [p.id for p in patients]
+    last_visit_by_patient = last_visit_dates(session, patient_ids)
 
     # Batch active care assignments (latest per patient).
     care_rows = session.execute(
@@ -200,7 +202,7 @@ def list_patients(
                 "sourceStream": stream_name_by_id.get(p.source_stream_id) if p.source_stream_id else None,
                 "assignedDoctor": doctor_by_patient.get(p.id, "Unassigned"),
                 "status": "Active" if p.status == PatientStatus.ACTIVE else p.status.value,
-                "lastVisit": p.created_at.strftime("%Y-%m-%d"),
+                "lastVisit": last_visit_by_patient.get(p.id),
                 "nextAppointment": None,
                 "medicalAlerts": alerts,
             }
@@ -403,7 +405,7 @@ def get_patient(
         "emergencyContact": patient.emergency_contact or {"name": "—", "relationship": "—", "phone": "—"},
         "assignedDoctor": doctor_name,
         "status": "Active" if patient.status == PatientStatus.ACTIVE else patient.status.value,
-        "lastVisit": patient.created_at.strftime("%Y-%m-%d"),
+        "lastVisit": last_visit_dates(session, [patient.id]).get(patient.id),
         "nextAppointment": None,
         "medicalAlerts": alerts,
         "medicalHistory": {
