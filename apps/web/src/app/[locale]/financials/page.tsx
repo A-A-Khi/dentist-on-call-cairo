@@ -52,6 +52,38 @@ function visitMoney(v: Visit) {
   return { total, paid, remaining };
 }
 
+type PeriodPreset =
+  | "this_clinic_month"
+  | "last_clinic_month"
+  | "this_calendar_month"
+  | "last_3_months"
+  | "month_pick"
+  | "custom"
+  | "all";
+
+function formatLocalDate(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function getClinicMonthRange(offsetMonths = 0): { dateFrom: string; dateTo: string } {
+  const now = new Date();
+  let startYear = now.getFullYear();
+  let startMonth = now.getDate() >= 11 ? now.getMonth() : now.getMonth() - 1;
+  startMonth += offsetMonths;
+  const start = new Date(startYear, startMonth, 11);
+  const end = new Date(start.getFullYear(), start.getMonth() + 1, 10);
+  return { dateFrom: formatLocalDate(start), dateTo: formatLocalDate(end) };
+}
+
+function getCalendarMonthRange(year: number, monthIndex: number): { dateFrom: string; dateTo: string } {
+  const start = new Date(year, monthIndex, 1);
+  const end = new Date(year, monthIndex + 1, 0);
+  return { dateFrom: formatLocalDate(start), dateTo: formatLocalDate(end) };
+}
+
 export default function FinancialsPage() {
   const params = useParams();
   const router = useRouter();
@@ -84,6 +116,40 @@ export default function FinancialsPage() {
   const [isPayingOut, setIsPayingOut] = useState(false);
   const [density, setDensity] = useTableDensity("compact");
   const [sort, setSort] = useState<SortState>({ id: "date", dir: "desc" });
+  const [periodPreset, setPeriodPreset] = useState<PeriodPreset>("all");
+  const [pickedMonth, setPickedMonth] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  });
+  const [customFrom, setCustomFrom] = useState(() => getClinicMonthRange(0).dateFrom);
+  const [customTo, setCustomTo] = useState(() => getClinicMonthRange(0).dateTo);
+  const [ledgerTypeFilter, setLedgerTypeFilter] = useState<"ALL" | "EXPENSE" | "REVENUE">("ALL");
+  const [ledgerCategoryFilter, setLedgerCategoryFilter] = useState<string>("ALL");
+  const [ledgerSearch, setLedgerSearch] = useState("");
+
+  const activeRange = useMemo<{ dateFrom?: string; dateTo?: string }>(() => {
+    const now = new Date();
+    if (periodPreset === "this_clinic_month") return getClinicMonthRange(0);
+    if (periodPreset === "last_clinic_month") return getClinicMonthRange(-1);
+    if (periodPreset === "this_calendar_month") {
+      return getCalendarMonthRange(now.getFullYear(), now.getMonth());
+    }
+    if (periodPreset === "last_3_months") {
+      const start = new Date(now.getFullYear(), now.getMonth() - 2, 1);
+      return { dateFrom: formatLocalDate(start), dateTo: formatLocalDate(now) };
+    }
+    if (periodPreset === "month_pick" && pickedMonth) {
+      const [y, m] = pickedMonth.split("-").map(Number);
+      if (y && m) return getCalendarMonthRange(y, m - 1);
+    }
+    if (periodPreset === "custom") {
+      return {
+        dateFrom: customFrom || undefined,
+        dateTo: customTo || undefined,
+      };
+    }
+    return {};
+  }, [periodPreset, pickedMonth, customFrom, customTo]);
 
   const openPostTransaction = () => {
     setPostError(null);
@@ -91,7 +157,7 @@ export default function FinancialsPage() {
     setTxType("EXPENSE");
     setEditAmount("");
     setEditDescription("");
-    setEditDate("");
+    setEditDate(formatLocalDate(new Date()));
     setIsPostOpen(true);
   };
 
@@ -145,17 +211,30 @@ export default function FinancialsPage() {
     setIsSaving(false);
   };
 
+  const filteredTransactions = useMemo(() => {
+    const q = ledgerSearch.trim().toLowerCase();
+    return transactions.filter((tx) => {
+      if (ledgerTypeFilter !== "ALL" && tx.type !== ledgerTypeFilter) return false;
+      if (ledgerCategoryFilter !== "ALL" && tx.categoryId !== ledgerCategoryFilter) return false;
+      if (q) {
+        const hay = `${tx.description || ""} ${tx.category || ""} ${tx.patientName || ""} ${tx.doctorName || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [transactions, ledgerTypeFilter, ledgerCategoryFilter, ledgerSearch]);
+
   const sortedTransactions = useMemo(() => {
-    if (!sort) return transactions;
+    if (!sort) return filteredTransactions;
     const dir = sort.dir === "asc" ? 1 : -1;
-    return [...transactions].sort((a, b) => {
+    return [...filteredTransactions].sort((a, b) => {
       if (sort.id === "amount") return (a.amountEGP - b.amountEGP) * dir;
       if (sort.id === "date") return String(a.date).localeCompare(String(b.date)) * dir;
       if (sort.id === "ref") return a.id.localeCompare(b.id) * dir;
       if (sort.id === "category") return String(a.category).localeCompare(String(b.category)) * dir;
       return 0;
     });
-  }, [transactions, sort]);
+  }, [filteredTransactions, sort]);
 
   const ledgerColumns: DataColumn<FinancialTransaction>[] = [
     {
@@ -284,14 +363,14 @@ export default function FinancialsPage() {
     },
   ];
 
-  const loadData = async () => {
+  const loadData = async (range = activeRange) => {
     setIsLoading(true);
     try {
       const [txData, catData, outstandingData, summaryData] = await Promise.all([
-        fetchFinancialTransactions(),
+        fetchFinancialTransactions(range),
         fetchFinancialCategories(),
         fetchOutstandingVisits(),
-        fetchFinancialSummary(),
+        fetchFinancialSummary(range),
       ]);
       setTransactions(txData);
       setCategories(catData);
@@ -303,8 +382,8 @@ export default function FinancialsPage() {
   };
 
   useEffect(() => {
-    void loadData();
-  }, []);
+    void loadData(activeRange);
+  }, [activeRange]);
 
   useEffect(() => {
     if (!isTxFormOpen) return;
@@ -383,6 +462,81 @@ export default function FinancialsPage() {
             </div>
           }
         />
+
+        {/* Period / Month selector */}
+        <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: "this_clinic_month", ar: "شهر العيادة الحالي (11–10)", en: "This clinic month (11–10)" },
+                  { id: "last_clinic_month", ar: "شهر العيادة السابق", en: "Last clinic month" },
+                  { id: "this_calendar_month", ar: "الشهر الميلادي الحالي", en: "This calendar month" },
+                  { id: "last_3_months", ar: "آخر 3 شهور", en: "Last 3 months" },
+                  { id: "month_pick", ar: "اختيار شهر", en: "Pick month" },
+                  { id: "custom", ar: "فترة مخصصة", en: "Custom range" },
+                  { id: "all", ar: "الكل", en: "All time" },
+                ] as const
+              ).map((preset) => {
+                const active = periodPreset === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => setPeriodPreset(preset.id)}
+                    className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
+                      active
+                        ? "bg-[var(--gold-primary)] text-white shadow-sm"
+                        : "border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-secondary hover:border-[var(--gold-primary)]/50 hover:text-primary"
+                    }`}
+                  >
+                    {isAr ? preset.ar : preset.en}
+                  </button>
+                );
+              })}
+            </div>
+            <span className="font-mono text-[11px] text-muted">
+              {activeRange.dateFrom || activeRange.dateTo
+                ? `${activeRange.dateFrom ?? "…"} → ${activeRange.dateTo ?? "…"}`
+                : isAr
+                  ? "كل الفترات"
+                  : "All time"}
+            </span>
+          </div>
+
+          {periodPreset === "month_pick" && (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <label className="text-xs text-secondary">
+                {isAr ? "اختر الشهر:" : "Select month:"}
+              </label>
+              <input
+                type="month"
+                value={pickedMonth}
+                onChange={(e) => setPickedMonth(e.target.value)}
+                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono text-xs text-primary"
+              />
+            </div>
+          )}
+
+          {periodPreset === "custom" && (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <label className="text-xs text-secondary">{isAr ? "من:" : "From:"}</label>
+              <input
+                type="date"
+                value={customFrom}
+                onChange={(e) => setCustomFrom(e.target.value)}
+                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono text-xs text-primary"
+              />
+              <label className="text-xs text-secondary">{isAr ? "إلى:" : "To:"}</label>
+              <input
+                type="date"
+                value={customTo}
+                onChange={(e) => setCustomTo(e.target.value)}
+                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 font-mono text-xs text-primary"
+              />
+            </div>
+          )}
+        </section>
 
         {/* Primary KPIs — profit hero + supporting breakdown */}
         {isLoading ? (
@@ -479,6 +633,118 @@ export default function FinancialsPage() {
               </div>
             </div>
           </section>
+        )}
+
+        {/* Expense breakdown by category */}
+        {!isLoading && (
+          <PageSection
+            title={isAr ? "تفاصيل المصروفات حسب الفئة" : "Expenses by category"}
+            description={
+              isAr
+                ? "اضغط على أي فئة لتصفية سجل الحركات المالية أدناه"
+                : "Click any category to filter the ledger below"
+            }
+            actions={
+              ledgerCategoryFilter !== "ALL" ? (
+                <Button
+                  variant="secondary"
+                  size="xs"
+                  onClick={() => {
+                    setLedgerCategoryFilter("ALL");
+                    setLedgerTypeFilter("ALL");
+                  }}
+                >
+                  {isAr ? "إظهار الكل" : "Clear filter"}
+                </Button>
+              ) : undefined
+            }
+          >
+            <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3">
+                <p className="text-[11px] text-muted">{isAr ? "إجمالي المصروفات" : "Total expenses"}</p>
+                <p className="mt-1 font-mono text-base font-semibold text-rose-700 tabular-nums">
+                  {totalExpense.toLocaleString()} {currency}
+                </p>
+              </div>
+              <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3">
+                <p className="text-[11px] text-muted">{isAr ? "عدد المصروفات" : "Expense entries"}</p>
+                <p className="mt-1 font-mono text-base font-semibold text-primary tabular-nums">
+                  {(summary?.expenseCount ?? 0).toLocaleString()}
+                </p>
+              </div>
+              <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3">
+                <p className="text-[11px] text-muted">{isAr ? "متوسط المصروف" : "Average expense"}</p>
+                <p className="mt-1 font-mono text-base font-semibold text-primary tabular-nums">
+                  {(summary?.avgExpenseEGP ?? 0).toLocaleString()} {currency}
+                </p>
+              </div>
+              <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3">
+                <p className="text-[11px] text-muted">{isAr ? "أعلى فئة صرف" : "Top category"}</p>
+                <p className="mt-1 truncate text-sm font-semibold text-primary">
+                  {summary?.expensesByCategory && summary.expensesByCategory.length > 0
+                    ? isAr && summary.expensesByCategory[0].nameAr
+                      ? summary.expensesByCategory[0].nameAr
+                      : summary.expensesByCategory[0].nameEn
+                    : "–"}
+                </p>
+              </div>
+            </div>
+
+            {!summary?.expensesByCategory || summary.expensesByCategory.length === 0 ? (
+              <p className="text-xs text-muted">
+                {isAr
+                  ? "لا توجد مصروفات مسجلة في هذه الفترة."
+                  : "No expenses recorded in this period."}
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {summary.expensesByCategory.map((row) => {
+                  const isSelected = ledgerCategoryFilter === row.categoryId;
+                  const label = isAr && row.nameAr ? row.nameAr : row.nameEn;
+                  return (
+                    <button
+                      key={row.categoryId}
+                      type="button"
+                      onClick={() => {
+                        if (isSelected) {
+                          setLedgerCategoryFilter("ALL");
+                        } else {
+                          setLedgerTypeFilter("EXPENSE");
+                          setLedgerCategoryFilter(row.categoryId);
+                        }
+                      }}
+                      className={`w-full rounded-lg border p-3 text-start transition ${
+                        isSelected
+                          ? "border-rose-500 bg-rose-500/5"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-rose-500/40"
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-semibold text-primary truncate">{label}</span>
+                          <span className="text-[11px] text-muted">
+                            ({row.count} {isAr ? "حركة" : row.count === 1 ? "entry" : "entries"})
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-3 font-mono tabular-nums">
+                          <span className="text-[11px] text-muted">{row.sharePercent}%</span>
+                          <span className="font-semibold text-rose-700">
+                            {row.amountEGP.toLocaleString()} {currency}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--border-subtle)]">
+                        <div
+                          className="h-full rounded-full bg-rose-600/80 transition-all"
+                          style={{ width: `${Math.min(100, Math.max(2, row.sharePercent))}%` }}
+                        />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </PageSection>
         )}
 
         {/* Outstanding balances (compact, only the actionable list) */}
@@ -623,13 +889,63 @@ export default function FinancialsPage() {
           }
           sheetDescription={(tx) => tx.id.slice(0, 8).toUpperCase()}
           toolbar={
-            <div className="flex min-w-0 items-center gap-3">
-              <h3 className="truncate text-sm font-semibold text-primary">
-                {dict.financials.transactionRegister}
-              </h3>
-              <span className="shrink-0 text-[11px] tabular-nums text-muted">
-                {transactions.length} {isAr ? "حركات" : "entries"}
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+              <div className="flex min-w-0 items-center gap-3">
+                <h3 className="truncate text-sm font-semibold text-primary">
+                  {dict.financials.transactionRegister}
+                </h3>
+                <span className="shrink-0 text-[11px] tabular-nums text-muted">
+                  {filteredTransactions.length} / {transactions.length} {isAr ? "حركات" : "entries"}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { id: "ALL", ar: "الكل", en: "All" },
+                    { id: "EXPENSE", ar: "مصروفات", en: "Expenses" },
+                    { id: "REVENUE", ar: "إيرادات", en: "Revenue" },
+                  ] as const
+                ).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => {
+                      setLedgerTypeFilter(t.id);
+                      if (t.id !== "EXPENSE" && ledgerCategoryFilter !== "ALL") {
+                        setLedgerCategoryFilter("ALL");
+                      }
+                    }}
+                    className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
+                      ledgerTypeFilter === t.id
+                        ? "bg-[var(--gold-primary)] text-white"
+                        : "border border-[var(--border-subtle)] text-secondary hover:text-primary"
+                    }`}
+                  >
+                    {isAr ? t.ar : t.en}
+                  </button>
+                ))}
+                <select
+                  value={ledgerCategoryFilter}
+                  onChange={(e) => setLedgerCategoryFilter(e.target.value)}
+                  className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 text-[11px] text-primary"
+                >
+                  <option value="ALL">{isAr ? "كل الفئات" : "All categories"}</option>
+                  {categories
+                    .filter((c) => ledgerTypeFilter === "ALL" || c.transactionType === ledgerTypeFilter)
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {categoryLabel(c)}
+                      </option>
+                    ))}
+                </select>
+                <input
+                  type="text"
+                  value={ledgerSearch}
+                  onChange={(e) => setLedgerSearch(e.target.value)}
+                  placeholder={isAr ? "بحث في البيان..." : "Search notes..."}
+                  className="w-36 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 text-[11px] text-primary placeholder:text-muted"
+                />
+              </div>
             </div>
           }
         />
@@ -820,6 +1136,7 @@ export default function FinancialsPage() {
                   description,
                   categoryId: selected.id,
                   categoryName: selected.nameEn,
+                  effectiveOn: editDate || undefined,
                 });
               }
               await loadData();
@@ -875,7 +1192,17 @@ export default function FinancialsPage() {
               />
             </>
           ) : (
-            <Input name="amount" label={isAr ? "المبلغ (ج.م)" : "Amount (EGP)"} type="number" placeholder="e.g. 1500" required />
+            <>
+              <Input name="amount" label={isAr ? "المبلغ (ج.م)" : "Amount (EGP)"} type="number" placeholder="e.g. 1500" required />
+              <Input
+                name="effectiveOn"
+                label={isAr ? "التاريخ الفعلي" : "Effective date"}
+                type="date"
+                value={editDate}
+                onChange={(e) => setEditDate(e.target.value)}
+                required
+              />
+            </>
           )}
 
           <div>

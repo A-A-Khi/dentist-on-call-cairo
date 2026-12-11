@@ -16,7 +16,13 @@ from app.services.investor_profit import (
     compute_investor_profit_payload,
     ensure_default_investors,
 )
-from app.services.revenue_split import compute_share_amounts_with_month_context, split_basis_egp
+from app.services.revenue_split import (
+    build_payment_lines,
+    clinic_today,
+    compute_share_amounts_by_visit,
+    split_basis_egp,
+    visit_local_date,
+)
 
 router = APIRouter(prefix="/financials", tags=["financials"])
 
@@ -40,6 +46,7 @@ class TransactionCreateRequest(BaseModel):
     amount_egp: int = Field(..., gt=0)
     description: str | None = None
     patient_id_or_code: str | None = None
+    effective_on: date | None = None
 
 
 class TransactionUpdateRequest(BaseModel):
@@ -235,6 +242,8 @@ def update_category(
 def list_transactions(
     current_user: CurrentUser,
     session: DatabaseSession,
+    date_from: date | None = Query(None),
+    date_to: date | None = Query(None),
 ) -> list[dict[str, Any]]:
     query = (
         select(FinancialTransaction)
@@ -242,8 +251,12 @@ def list_transactions(
             FinancialTransaction.organization_id == current_user.organization_id,
             FinancialTransaction.status == TransactionStatus.POSTED,
         )
-        .order_by(FinancialTransaction.created_at.desc())
+        .order_by(FinancialTransaction.effective_on.desc(), FinancialTransaction.created_at.desc())
     )
+    if date_from is not None:
+        query = query.where(FinancialTransaction.effective_on >= date_from)
+    if date_to is not None:
+        query = query.where(FinancialTransaction.effective_on <= date_to)
     transactions = session.scalars(query).all()
 
     result: list[dict[str, Any]] = []
@@ -298,6 +311,8 @@ def list_transactions(
 def financial_summary(
     current_user: CurrentUser,
     session: DatabaseSession,
+    date_from: date | None = Query(None),
+    date_to: date | None = Query(None),
 ) -> dict[str, Any]:
     """Clinic P&L using case revenue split (doctor / assistant / referrer / org)."""
     visits = session.scalars(
@@ -316,30 +331,38 @@ def financial_summary(
     assistant_share = 0
     referral_share = 0
     clinic_share = 0
+    all_time_clinic_share = 0
+    paid_visit_ids: set[UUID] = set()
 
-    # All-time totals: every payment is tiered in the clinic month it was collected.
-    share_by_visit = compute_share_amounts_with_month_context(session, visits, complete_history=True)
-    for visit in visits:
-        paid_egp = (visit.paid_amount_minor or 0) // 100
-        if paid_egp <= 0:
-            continue
-        case_cost_egp = (visit.case_cost_minor or 0) // 100
-        amounts = share_by_visit.get(visit.id) or {
+    # Compute shares on all payment lines so progressive tiers have complete month context,
+    # then filter lines to [date_from, date_to] when a period is selected.
+    lines = build_payment_lines(session, visits)
+    share_by_line = compute_share_amounts_by_visit(lines)
+    for line in lines:
+        amounts = share_by_line.get(line.id) or {
             "doctor": 0,
             "assistant": 0,
             "referral": 0,
             "org": 0,
-            "basis": split_basis_egp(paid_egp, case_cost_egp),
+            "basis": split_basis_egp(line.paid_egp, line.case_cost_egp),
         }
-        gross_collected += paid_egp
-        total_case_costs += case_cost_egp
+        all_time_clinic_share += amounts["org"]
+        line_day = visit_local_date(line.occurred_at)
+        if date_from is not None and line_day < date_from:
+            continue
+        if date_to is not None and line_day > date_to:
+            continue
+        gross_collected += line.paid_egp
+        total_case_costs += line.case_cost_egp
         doctor_share += amounts["doctor"]
         assistant_share += amounts["assistant"]
         referral_share += amounts["referral"]
         clinic_share += amounts["org"]
+        if line.visit_id is not None:
+            paid_visit_ids.add(line.visit_id)
 
     # Manual ledger revenue (not tied to a visit) counts fully as clinic income.
-    manual_revenue_txs = session.scalars(
+    all_manual_revenue_txs = session.scalars(
         select(FinancialTransaction).where(
             FinancialTransaction.organization_id == current_user.organization_id,
             FinancialTransaction.type == TransactionType.REVENUE,
@@ -347,30 +370,83 @@ def financial_summary(
             FinancialTransaction.visit_id.is_(None),
         )
     ).all()
+    all_time_manual_revenue = sum(tx.amount_minor // 100 for tx in all_manual_revenue_txs)
+    manual_revenue_txs = [
+        tx
+        for tx in all_manual_revenue_txs
+        if (date_from is None or tx.effective_on >= date_from)
+        and (date_to is None or tx.effective_on <= date_to)
+    ]
     manual_revenue = sum(tx.amount_minor // 100 for tx in manual_revenue_txs)
     clinic_share += manual_revenue
     gross_collected += manual_revenue
 
-    expense_txs = session.scalars(
+    all_expense_txs = session.scalars(
         select(FinancialTransaction).where(
             FinancialTransaction.organization_id == current_user.organization_id,
             FinancialTransaction.type == TransactionType.EXPENSE,
             FinancialTransaction.status == TransactionStatus.POSTED,
         )
     ).all()
+    all_time_expenses = sum(tx.amount_minor // 100 for tx in all_expense_txs)
+    expense_txs = [
+        tx
+        for tx in all_expense_txs
+        if (date_from is None or tx.effective_on >= date_from)
+        and (date_to is None or tx.effective_on <= date_to)
+    ]
     total_expenses = sum(tx.amount_minor // 100 for tx in expense_txs)
 
-    paid_visit_count = sum(1 for v in visits if (v.paid_amount_minor or 0) > 0)
+    # Expense breakdown by category for the selected period.
+    categories_by_id = {
+        c.id: c
+        for c in session.scalars(
+            select(FinancialCategory).where(
+                FinancialCategory.organization_id == current_user.organization_id
+            )
+        ).all()
+    }
+    expense_buckets: dict[UUID, dict[str, Any]] = {}
+    for tx in expense_txs:
+        amt = tx.amount_minor // 100
+        cat = categories_by_id.get(tx.category_id)
+        bucket = expense_buckets.get(tx.category_id)
+        if bucket is None:
+            bucket = {
+                "categoryId": str(tx.category_id),
+                "nameEn": cat.name_en if cat else "General",
+                "nameAr": cat.name_ar if cat else None,
+                "amountEGP": 0,
+                "count": 0,
+            }
+            expense_buckets[tx.category_id] = bucket
+        bucket["amountEGP"] += amt
+        bucket["count"] += 1
+
+    expenses_by_category = sorted(
+        expense_buckets.values(),
+        key=lambda row: (-row["amountEGP"], row["nameEn"]),
+    )
+    for row in expenses_by_category:
+        row["sharePercent"] = (
+            round((row["amountEGP"] / total_expenses) * 100, 1) if total_expenses > 0 else 0.0
+        )
+
+    expense_count = len(expense_txs)
+    avg_expense = round(total_expenses / expense_count) if expense_count else 0
+
+    paid_visit_count = len(paid_visit_ids)
     visit_collected = max(0, gross_collected - manual_revenue)
     avg_case = round(visit_collected / paid_visit_count) if paid_visit_count else 0
     net_clinic_profit = clinic_share - total_expenses
+    all_time_net_profit = (all_time_clinic_share + all_time_manual_revenue) - all_time_expenses
 
     if ensure_default_investors(session, current_user.organization_id):
         session.commit()
     investor_profit = compute_investor_profit_payload(
         session,
         organization_id=current_user.organization_id,
-        net_clinic_profit_egp=net_clinic_profit,
+        net_clinic_profit_egp=all_time_net_profit,
     )
 
     return {
@@ -383,6 +459,9 @@ def financial_summary(
         "clinicShareEGP": clinic_share,
         "manualRevenueEGP": manual_revenue,
         "totalExpensesEGP": total_expenses,
+        "expenseCount": expense_count,
+        "avgExpenseEGP": avg_expense,
+        "expensesByCategory": expenses_by_category,
         "netClinicProfitEGP": net_clinic_profit,
         "paidVisitCount": paid_visit_count,
         "avgCaseEGP": avg_case,
@@ -429,7 +508,7 @@ def create_transaction(
         currency_code="EGP",
         description=payload.description or f"Manual {tx_type.value} entry",
         patient_id=patient_id,
-        effective_on=date.today(),
+        effective_on=payload.effective_on or clinic_today(),
         status=TransactionStatus.POSTED,
         created_by_user_id=current_user.user_id,
     )

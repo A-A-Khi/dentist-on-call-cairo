@@ -169,6 +169,15 @@ export interface InvestorProfitSummary {
   totalPaidEGP: number;
 }
 
+export interface ExpenseCategoryBreakdown {
+  categoryId: string;
+  nameEn: string;
+  nameAr?: string | null;
+  amountEGP: number;
+  count: number;
+  sharePercent: number;
+}
+
 export interface FinancialSummary {
   grossCollectedEGP: number;
   caseCostsEGP?: number;
@@ -179,6 +188,9 @@ export interface FinancialSummary {
   clinicShareEGP: number;
   manualRevenueEGP: number;
   totalExpensesEGP: number;
+  expenseCount?: number;
+  avgExpenseEGP?: number;
+  expensesByCategory?: ExpenseCategoryBreakdown[];
   netClinicProfitEGP: number;
   paidVisitCount: number;
   avgCaseEGP: number;

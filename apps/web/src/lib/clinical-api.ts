@@ -1121,11 +1121,18 @@ export async function updateAppointment(
 // FINANCIALS API
 // -----------------------------
 
-export async function fetchFinancialTransactions(): Promise<FinancialTransaction[]> {
+export async function fetchFinancialTransactions(range?: {
+  dateFrom?: string;
+  dateTo?: string;
+}): Promise<FinancialTransaction[]> {
   try {
-    const data = await apiClient<FinancialTransaction[]>("/financials/transactions");
+    const qs = new URLSearchParams();
+    if (range?.dateFrom) qs.set("date_from", range.dateFrom);
+    if (range?.dateTo) qs.set("date_to", range.dateTo);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    const data = await apiClient<FinancialTransaction[]>(`/financials/transactions${suffix}`);
     if (Array.isArray(data)) {
-      setLocal(STORAGE_KEYS.FINANCIALS, data);
+      if (!suffix) setLocal(STORAGE_KEYS.FINANCIALS, data);
       return data;
     }
   } catch {
@@ -1134,9 +1141,16 @@ export async function fetchFinancialTransactions(): Promise<FinancialTransaction
   return getLocal<FinancialTransaction[]>(STORAGE_KEYS.FINANCIALS, []);
 }
 
-export async function fetchFinancialSummary(): Promise<FinancialSummary | null> {
+export async function fetchFinancialSummary(range?: {
+  dateFrom?: string;
+  dateTo?: string;
+}): Promise<FinancialSummary | null> {
   try {
-    return await apiClient<FinancialSummary>("/financials/summary");
+    const qs = new URLSearchParams();
+    if (range?.dateFrom) qs.set("date_from", range.dateFrom);
+    if (range?.dateTo) qs.set("date_to", range.dateTo);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return await apiClient<FinancialSummary>(`/financials/summary${suffix}`);
   } catch {
     return null;
   }
@@ -1248,6 +1262,7 @@ export async function postFinancialTransaction(input: {
   patientIdOrCode?: string;
   categoryId?: string;
   categoryName?: string;
+  effectiveOn?: string;
 }): Promise<{ id: string; status: string }> {
   try {
     const response = await apiClient<{ id: string; status: string }>("/financials/transactions", {
@@ -1259,6 +1274,7 @@ export async function postFinancialTransaction(input: {
         patient_id_or_code: input.patientIdOrCode || null,
         category_id: input.categoryId || null,
         category_name: input.categoryName || null,
+        effective_on: input.effectiveOn || null,
       }),
     });
     return response;
